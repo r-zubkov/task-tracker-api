@@ -60,11 +60,11 @@ export class UserService extends CrudService<User> implements CrudInterface<User
   }
 
   async delete(uuid: string): Promise<ApiActionResponse | HttpException> {
-    return this.updateStatus(uuid, false, 'User', 'blocked', 'blocking')
+    return this.updateStatus(uuid, { isActive: false }, 'User', 'blocked', 'blocking')
   }
 
   async restore(uuid: string): Promise<ApiActionResponse | HttpException> {
-    return this.updateStatus(uuid, true, 'User', 'activated', 'activating')
+    return this.updateStatus(uuid, { isActive: true }, 'User', 'activated', 'activating')
   }
 
   async findUsersByIds(uuids: string[]): Promise<User[]> {

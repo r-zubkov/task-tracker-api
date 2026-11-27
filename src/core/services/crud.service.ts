@@ -1,4 +1,5 @@
 import { Repository, SelectQueryBuilder } from 'typeorm';
+import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { User } from '../../modules/user/user.entity';
 import { HttpException, HttpStatus } from '@nestjs/common';
 import {
@@ -57,14 +58,14 @@ export abstract class CrudService<Entity> {
 
   protected async updateStatus(
     uuid: string,
-    newStatus: boolean,
+    status: QueryDeepPartialEntity<Entity> & { isActive: boolean },
     entityName: string,
     completedText: string,
     progressingText: string,
   ): Promise<ApiActionResponse | HttpException> {
     const entity = await this.repository.createQueryBuilder(this.entityAlias)
       .where(`${this.entityAlias}.id = :uuid`, { uuid })
-      .andWhere(`${this.entityAlias}.isActive = :isActive`, { isActive: !newStatus })
+      .andWhere(`${this.entityAlias}.isActive = :isActive`, { isActive: !status.isActive })
       .getOne();
 
     if (!entity) {
@@ -72,8 +73,7 @@ export abstract class CrudService<Entity> {
     }
 
     try {
-      entity['isActive'] = newStatus;
-      const result = await this.repository.update(uuid, entity);
+      const result = await this.repository.update(uuid, status);
       return ApiResponseHelper.successAction(`${entityName} successfully ${completedText}`, result);
     } catch (err) {
       throw new HttpException(`An error occurred while ${progressingText} ${entityName.toLowerCase()}`, HttpStatus.BAD_REQUEST)

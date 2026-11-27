@@ -1,12 +1,25 @@
 import { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
+import { getDataSourceToken, getRepositoryToken } from '@nestjs/typeorm';
+import { hashSync } from 'bcryptjs';
 import * as request from 'supertest';
-import { getDataSourceToken } from '@nestjs/typeorm';
 import { AppModule } from '../src/app.module';
+import { User, UserRole } from '../src/modules/user/user.entity';
 
 describe('AppModule (e2e)', () => {
   let app: INestApplication;
+  const authConfig = {
+    AUTH_SECRETKEY: 'test-secret',
+    AUTH_EXPIRESIN: '60',
+  };
+  const credentials = { email: 'admin@example.com', password: '123456' };
+  const admin = Object.assign(new User(), {
+    email: credentials.email,
+    password: hashSync(credentials.password, 4),
+    isActive: true,
+    role: UserRole.admin,
+  });
 
   beforeAll(async () => {
     const moduleFixture = await Test.createTestingModule({
@@ -19,13 +32,18 @@ describe('AppModule (e2e)', () => {
         subscribers: [],
         getRepository: () => ({}),
       })
-      .overrideProvider(ConfigService)
-      .useValue(
-        new ConfigService({
-          AUTH_SECRETKEY: 'test-secret',
-          AUTH_EXPIRESIN: '60',
+      .overrideProvider(getRepositoryToken(User))
+      .useValue({
+        findOne: async ({ where }) =>
+          where.email === admin.email && where.isActive === admin.isActive
+            ? admin
+            : null,
+        createQueryBuilder: () => ({
+          orderBy: () => ({ getMany: async () => [admin] }),
         }),
-      )
+      })
+      .overrideProvider(ConfigService)
+      .useValue({ get: (key: string) => authConfig[key] })
       .compile();
     app = moduleFixture.createNestApplication();
     await app.init();
@@ -46,5 +64,26 @@ describe('AppModule (e2e)', () => {
     return request(app.getHttpServer())
       .get('/users')
       .expect(401);
+  });
+
+  it('accepts a JWT issued by POST /auth/sign-in on GET /users', async () => {
+    const signIn = await request(app.getHttpServer())
+      .post('/auth/sign-in')
+      .send(credentials)
+      .expect(201);
+
+    expect(signIn.body.authToken).toEqual({
+      expiresIn: authConfig.AUTH_EXPIRESIN,
+      accessToken: expect.any(String),
+    });
+
+    const users = await request(app.getHttpServer())
+      .get('/users')
+      .set('Authorization', `Bearer ${signIn.body.authToken.accessToken}`)
+      .expect(200);
+
+    expect(users.body.entityList).toEqual([
+      { email: admin.email, isActive: true, role: UserRole.admin },
+    ]);
   });
 });
