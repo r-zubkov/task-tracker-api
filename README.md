@@ -30,8 +30,9 @@
 
 ## Installation
 
-Use Node.js 24 to match the Docker image. NestJS 11 requires Node.js 20 or
-later at runtime, and the CLI tooling requires Node.js 20.11.1+ on the 20.x line.
+Use Node.js 24.15 or later on the 24.x line to build and test the project and
+match the Docker image. NestJS 12 ships ESM packages that this CommonJS app loads
+through Node.js `require(esm)`. See the [NestJS 12 migration guide](https://docs.nestjs.com/migration-guide).
 
 ```bash
 $ npm install
