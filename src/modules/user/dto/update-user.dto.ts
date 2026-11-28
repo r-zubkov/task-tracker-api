@@ -5,34 +5,34 @@ export class UpdateUserDto {
   @IsString()
   @Length(1, 30)
   @Expose()
-  readonly firstName: string;
+  declare readonly firstName: string;
 
   @IsString()
   @Length(1, 30)
   @Expose()
   @IsOptional()
-  readonly middleName?: string;
+  declare readonly middleName?: string;
 
   @IsString()
   @Length(1, 30)
   @Expose()
-  readonly lastName: string;
+  declare readonly lastName: string;
 
   @IsString()
   @IsDate()
   @Expose()
   @IsOptional()
-  readonly birthDate: string;
+  declare readonly birthDate?: string;
 
   @IsString()
   @Length(1, 15)
   @Expose()
   @IsOptional()
-  readonly number: string;
+  declare readonly number?: string;
 
   @IsString()
   @Length(1, 500)
   @Expose()
   @IsOptional()
-  readonly description?: string;
+  declare readonly description?: string;
 }

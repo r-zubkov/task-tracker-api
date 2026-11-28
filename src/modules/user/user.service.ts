@@ -11,7 +11,7 @@ import { CrudService } from '../../core/services/crud.service';
 import { CrudInterface } from '../../core/interfaces/crud.interface';
 
 @Injectable()
-export class UserService extends CrudService<User> implements CrudInterface<User> {
+export class UserService extends CrudService<User> implements CrudInterface<[user: CreateUserDto], UpdateUserDto> {
 
   protected entityAlias = 'user';
 
@@ -43,11 +43,11 @@ export class UserService extends CrudService<User> implements CrudInterface<User
     return query;
   }
 
-  async getAll(user: User): Promise<ApiListResponse<User>> {
+  async getAll(user: User): Promise<ApiListResponse> {
     return this.getEntityList(user);
   }
 
-  async get(user: User, uuid: string): Promise<ApiEntityResponse<User> | HttpException> {
+  async get(user: User, uuid: string): Promise<ApiEntityResponse | HttpException> {
     return this.getEntity(user, uuid);
   }
 
@@ -92,13 +92,13 @@ export class UserService extends CrudService<User> implements CrudInterface<User
     return user;
   }
 
-  async findByPayload({ email }: any): Promise<User> {
+  async findByPayload({ email }: Pick<User, 'email'>): Promise<User | null> {
     return await this.repository.findOne({
       where: { email: email, isActive: true }
     });
   }
 
-  async comparePasswords(userPassword, currentPassword): Promise<boolean> {
+  async comparePasswords(userPassword: string, currentPassword: string): Promise<boolean> {
     return await bcrypt.compare(currentPassword, userPassword);
   };
 }

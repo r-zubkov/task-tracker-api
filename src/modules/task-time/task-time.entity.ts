@@ -6,26 +6,26 @@ import { Task } from '../task/task.entity';
 export class TaskTime {
 
   @PrimaryGeneratedColumn('uuid')
-  id: string;
+  declare id: string;
 
   @Column('datetime', {nullable: false})
-  date: Date;
+  declare date: Date;
 
   @Column({name: 'time_spent', unsigned: true, nullable: false})
-  timeSpent: number;
+  declare timeSpent: number;
 
-  @Column({name: 'change_reason', length: 150, nullable: true})
-  changeReason: string;
+  @Column('varchar', {name: 'change_reason', length: 150, nullable: true})
+  declare changeReason: string | null;
 
   @Column('datetime', {name: 'updated_at', nullable: true})
-  updatedAt: string;
+  declare updatedAt: string | null;
 
   @Column('datetime', {name: 'created_at', nullable: false})
-  createdAt: string;
+  declare createdAt: string;
 
   @ManyToOne(() => User, user => user.taskAuthorTrackedTime, {nullable: false})
-  author: User;
+  declare author: User;
 
   @ManyToOne(() => Task, task => task.taskTrackedTime, {nullable: false})
-  task: Task;
+  declare task: Task;
 }

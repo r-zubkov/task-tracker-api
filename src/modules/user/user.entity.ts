@@ -15,65 +15,65 @@ export enum UserRole {
 export class User {
 
   @PrimaryGeneratedColumn('uuid')
-  id: string;
+  declare id: string;
 
   @Column({name: 'is_active', default: true })
-  isActive: boolean;
+  declare isActive: boolean;
 
   @Column({length: 32, unique: true, nullable: false})
-  email: string;
+  declare email: string;
 
   @Column({length: 100, nullable: false})
   @Exclude()
-  password: string;
+  declare password: string;
 
   @Column('enum', {enum: [UserRole.user, UserRole.admin], default: UserRole.user})
-  role: UserRole;
+  declare role: UserRole;
 
   @Column({name: 'first_name', length: 30, nullable: false})
-  firstName: string;
+  declare firstName: string;
 
-  @Column({name: 'middle_name', length: 30, nullable: true})
-  middleName: string;
+  @Column('varchar', {name: 'middle_name', length: 30, nullable: true})
+  declare middleName: string | null;
 
   @Column({name: 'last_name', length: 30, nullable: false})
-  lastName: string;
+  declare lastName: string;
 
   @Column('date', {name: 'birth_date', nullable: true})
-  birthDate: Date;
+  declare birthDate: Date | null;
 
-  @Column({length: 15, nullable: true})
-  number: string;
+  @Column('varchar', {length: 15, nullable: true})
+  declare number: string | null;
 
-  @Column({length: 500, nullable: true})
-  description: string;
+  @Column('varchar', {length: 500, nullable: true})
+  declare description: string | null;
 
   @CreateDateColumn()
-  created: Date;
+  declare created: Date;
 
   @UpdateDateColumn()
-  updated: Date;
+  declare updated: Date;
 
   @OneToMany(() => Project, projectOwner => projectOwner.owner)
-  projectOwner: Project[];
+  declare projectOwner: Project[];
 
   @OneToMany(() => ProjectParticipant, projectParticipant => projectParticipant.user)
-  projectParticipants: ProjectParticipant[];
+  declare projectParticipants: ProjectParticipant[];
 
   @OneToMany(() => Task, taskAuthor => taskAuthor.author)
-  taskAuthor: Task[];
+  declare taskAuthor: Task[];
 
   @OneToMany(() => TaskTime, taskTime => taskTime.author)
-  taskAuthorTrackedTime: TaskTime[];
+  declare taskAuthorTrackedTime: TaskTime[];
 
   @OneToMany(() => Task, taskExecutor => taskExecutor.author)
-  taskExecutor: Task[];
+  declare taskExecutor: Task[];
 
   @OneToMany(() => Task, taskChecker => taskChecker.author)
-  taskChecker: Task[];
+  declare taskChecker: Task[];
 
   @OneToMany(() => TaskComment, commentAuthor => commentAuthor.author)
-  commentAuthor: TaskComment[];
+  declare commentAuthor: TaskComment[];
 
   get isAdmin(): boolean {
     return this.role === UserRole.admin;

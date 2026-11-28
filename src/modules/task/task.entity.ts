@@ -23,13 +23,13 @@ export enum TaskStatusType {
 export class Task {
 
   @PrimaryGeneratedColumn('uuid')
-  id: string;
+  declare id: string;
 
   @Column({length: 50, nullable: false})
-  name: string;
+  declare name: string;
 
   @Column('enum', {enum: [PriorityType.low, PriorityType.regular, PriorityType.high]})
-  priority: PriorityType;
+  declare priority: PriorityType;
 
   @Column('enum', {enum: [
     TaskStatusType.new,
@@ -39,47 +39,47 @@ export class Task {
     TaskStatusType.completed,
     TaskStatusType.returned,
   ], default: TaskStatusType.new})
-  status: TaskStatusType;
+  declare status: TaskStatusType;
 
   @Column({name: 'estimated_time', unsigned: true, nullable: false})
-  estimatedTime: number;
+  declare estimatedTime: number;
 
-  @Column({length: 5000, nullable: true})
-  description: string;
+  @Column('varchar', {length: 5000, nullable: true})
+  declare description: string | null;
 
   @Column('datetime', {name: 'time_start', nullable: true})
-  timeStart: Date;
+  declare timeStart: Date | null;
 
   @Column('datetime', {name: 'time_end', nullable: true})
-  timeEnd: Date;
+  declare timeEnd: Date | null;
 
   @Column('datetime', {name: 'started_at', nullable: true})
-  startedAt: Date;
+  declare startedAt: Date | null;
 
   @Column('datetime', {name: 'executed_at', nullable: true})
-  executedAt: Date;
+  declare executedAt: Date | null;
 
   @Column('datetime', {name: 'updated_at', nullable: true})
-  updatedAt: string;
+  declare updatedAt: string | null;
 
   @Column('datetime', {name: 'created_at', nullable: false})
-  createdAt: string;
+  declare createdAt: string;
 
   @ManyToOne(() => Project, project => project.tasks, {nullable: false})
-  project: Project;
+  declare project: Project;
 
   @ManyToOne(() => User, user => user.taskExecutor, {nullable: false})
-  executor: User;
+  declare executor: User;
 
   @ManyToOne(() => User, user => user.taskChecker, {nullable: false})
-  checker: User;
+  declare checker: User;
 
   @ManyToOne(() => User, user => user.taskAuthor, {nullable: false})
-  author: User;
+  declare author: User;
 
   @OneToMany(() => TaskComment, taskComment => taskComment.task)
-  taskComments: TaskComment[];
+  declare taskComments: TaskComment[];
 
   @OneToMany(() => TaskTime, taskTime => taskTime.task)
-  taskTrackedTime: TaskTime[];
+  declare taskTrackedTime: TaskTime[];
 }

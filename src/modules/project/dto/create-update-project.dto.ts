@@ -5,11 +5,11 @@ export class CreateUpdateProjectDto {
   @IsString()
   @Length(1, 50)
   @Expose()
-  readonly name: string;
+  declare readonly name: string;
 
   @IsString()
   @Length(1, 500)
   @Expose()
   @IsOptional()
-  readonly description: string;
+  declare readonly description?: string;
 }

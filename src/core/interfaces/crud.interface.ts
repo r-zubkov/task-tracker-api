@@ -1,11 +1,12 @@
 import { ApiActionResponse, ApiEntityResponse, ApiListResponse } from '../../shared/helpers/api-response.helper';
 import { HttpException } from '@nestjs/common';
+import type { User } from '../../modules/user/user.entity';
 
-export interface CrudInterface<Entity> {
-  getAll?(...args): Promise<ApiListResponse<Entity>>;
-  get?(...args): Promise<ApiEntityResponse<Entity> | HttpException>;
-  create?(...args): Promise<ApiActionResponse | HttpException>;
-  update?(...args): Promise<ApiActionResponse | HttpException>;
-  delete?(...args): Promise<ApiActionResponse | HttpException>;
-  restore?(...args): Promise<ApiActionResponse | HttpException>;
+export interface CrudInterface<CreateArgs extends unknown[], UpdateDto> {
+  getAll(user: User): Promise<ApiListResponse>;
+  get(user: User, uuid: string): Promise<ApiEntityResponse | HttpException>;
+  create(...args: CreateArgs): Promise<ApiActionResponse | HttpException>;
+  update(entity: UpdateDto, uuid: string): Promise<ApiActionResponse | HttpException>;
+  delete(uuid: string): Promise<ApiActionResponse | HttpException>;
+  restore(uuid: string): Promise<ApiActionResponse | HttpException>;
 }

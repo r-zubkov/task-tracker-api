@@ -6,10 +6,10 @@ export class UpdateTaskCommentDto {
   @IsString()
   @Length(1, 1000)
   @Expose()
-  readonly text: string;
+  declare readonly text: string;
 
   @IsString()
   @Length(1, 150)
   @Expose()
-  readonly changeReason: string;
+  declare readonly changeReason: string;
 }

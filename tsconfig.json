@@ -10,7 +10,8 @@
     "sourceMap": true,
     "outDir": "./dist",
     "rootDir": ".",
-    "strict": false,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
     "types": ["node", "jest"],
     "incremental": true
   },

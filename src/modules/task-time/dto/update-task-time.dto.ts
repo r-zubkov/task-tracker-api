@@ -6,17 +6,17 @@ export class UpdateTaskTimeDto {
   @Length(19, 19)
   @Expose()
   @IsOptional()
-  readonly date: string;
+  declare readonly date?: string;
 
   @IsInt()
   @IsPositive()
   @Min(1)
   @Max(4294967295)
   @Expose()
-  readonly timeSpent: number;
+  declare readonly timeSpent: number;
 
   @IsString()
   @Length(1, 150)
   @Expose()
-  readonly changeReason: string;
+  declare readonly changeReason: string;
 }

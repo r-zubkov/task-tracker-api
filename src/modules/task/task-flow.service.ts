@@ -44,6 +44,7 @@ export class TaskFlowService {
         return [];
       }
     }
+    return [];
   }
 
   isAvailableNextStatus(currentTaskStatus: string, newTaskStatus: string): boolean {

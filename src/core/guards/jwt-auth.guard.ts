@@ -13,8 +13,7 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
     return super.canActivate(context);
   }
 
-  handleRequest(err, user, info) {
-    // You can throw an exception based on either "info" or "err" arguments
+  handleRequest<TUser>(err: Error | null | undefined, user: TUser | false | null | undefined): TUser {
     if (err || !user) {
       throw err || new UnauthorizedException();
     }

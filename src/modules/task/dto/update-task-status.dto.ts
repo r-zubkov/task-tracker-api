@@ -3,5 +3,5 @@ import { TaskStatusType } from '../task.entity';
 
 export class UpdateTaskStatusDto {
   @IsEnum(TaskStatusType)
-  readonly newStatus: TaskStatusType;
+  declare readonly newStatus: TaskStatusType;
 }

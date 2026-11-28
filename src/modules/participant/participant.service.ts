@@ -18,7 +18,7 @@ export class ParticipantService {
     private dataSource: DataSource,
   ) {}
 
-  async getAll(project: Project): Promise<ApiListResponse<Project>> {
+  async getAll(project: Project): Promise<ApiListResponse> {
     const result = await this.participantRepository
       .createQueryBuilder('projectParticipant')
       .select(['user.id as id', 'user.first_name as firstName', 'user.last_name as lastName'])
@@ -26,7 +26,7 @@ export class ParticipantService {
       .where('projectParticipant.project_id = :projectId', { projectId: project.id })
       .andWhere('projectParticipant.is_active = :isActive', { isActive: true })
       .andWhere('user.is_active = :isActive', { isActive: true })
-      .getRawMany();
+      .getRawMany<Pick<User, 'id' | 'firstName' | 'lastName'>>();
 
     return ApiResponseHelper.list(result)
   }
@@ -45,7 +45,7 @@ export class ParticipantService {
     project: Project,
     successAction: string,
     progressAction: string,
-    callback
+    callback: (entity: ProjectParticipant | null, participant: User) => ProjectParticipant | null,
   ): Promise< ApiActionResponse | HttpException> {
     const participants = await this.userService.findUsersByIds(projectParticipants.userIds);
 
@@ -60,7 +60,7 @@ export class ParticipantService {
     try {
       for (const participant of participants) {
         const entity = await (this._buildParticipantQuery(project, participant)).getOne();
-        const callbackResult = callback(entity)
+        const callbackResult = callback(entity, participant)
 
         if (callbackResult) {
           await queryRunner.manager.save(callbackResult);
@@ -68,7 +68,7 @@ export class ParticipantService {
       }
       await queryRunner.commitTransaction();
       return ApiResponseHelper.successAction(`Participants successfully ${successAction}`);
-    } catch (err) {
+    } catch {
       await queryRunner.rollbackTransaction();
       throw new HttpException(`An error occurred while ${progressAction} participants`, HttpStatus.BAD_REQUEST);
     } finally {
@@ -93,9 +93,9 @@ export class ParticipantService {
           entity.isActive = true;
         }
       } else {
-        entity = new ProjectParticipant();
-        entity.user = participant;
-        entity.project = project;
+          entity = new ProjectParticipant();
+          entity.user = participant;
+          entity.project = project;
       }
       return entity;
     });

@@ -13,7 +13,7 @@ export class TaskTimeService {
     private taskCommentRepository: Repository<TaskTime>
   ) {}
 
-  async get(uuid: string): Promise<TaskTime> {
+  async get(uuid: string): Promise<TaskTime | null> {
     return await this.taskCommentRepository.findOne({
       where: {
         id: uuid
@@ -29,7 +29,8 @@ export class TaskTimeService {
   }
 
   async create(taskTime: CreateTaskTimeDto): Promise<InsertResult> {
-    return await this.taskCommentRepository.insert(taskTime)
+    const { task, author, ...fields } = taskTime;
+    return this.taskCommentRepository.insert({ ...fields, task: { id: task }, author: { id: author } });
   }
 
   async update(taskTime: UpdateTaskTimeDto, taskTimeUuid: string): Promise<UpdateResult> {

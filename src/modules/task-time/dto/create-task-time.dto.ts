@@ -1,6 +1,4 @@
 import { IsInt, IsOptional, IsPositive, IsString, IsUUID, Length, Max, Min } from 'class-validator';
-import { Task } from '../../task/task.entity';
-import { User } from '../../user/user.entity';
 import { Expose } from 'class-transformer';
 
 export class CreateTaskTimeDto {
@@ -8,18 +6,18 @@ export class CreateTaskTimeDto {
   @Length(19, 19)
   @Expose()
   @IsOptional()
-  readonly date: string;
+  declare readonly date?: string;
 
   @IsInt()
   @IsPositive()
   @Min(1)
   @Max(4294967295)
   @Expose()
-  readonly timeSpent: number;
+  declare readonly timeSpent: number;
 
   @IsUUID()
-  readonly task: Task;
+  declare readonly task: string;
 
   @IsUUID()
-  readonly author: User;
+  declare readonly author: string;
 }

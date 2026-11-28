@@ -16,30 +16,30 @@ import { ProjectParticipant } from '../participant/project-participant.entity';
 export class Project {
 
   @PrimaryGeneratedColumn('uuid')
-  id: string;
+  declare id: string;
 
   @Column({name: 'is_active', default: true })
-  isActive: boolean;
+  declare isActive: boolean;
 
   @Column({length: 50, nullable: false})
-  name: string;
+  declare name: string;
 
-  @Column({length: 500, nullable: true})
-  description: string;
+  @Column('varchar', {length: 500, nullable: true})
+  declare description: string | null;
 
   @CreateDateColumn()
-  created: Date;
+  declare created: Date;
 
   @UpdateDateColumn()
-  updated: Date;
+  declare updated: Date;
 
   @ManyToOne(() => User, user => user.projectOwner, {nullable: false})
   @JoinColumn({ name: 'owner_id' })
-  owner: User;
+  declare owner: User;
 
   @OneToMany(() => ProjectParticipant, projectParticipant => projectParticipant.user)
-  projectParticipants: ProjectParticipant[];
+  declare projectParticipants: ProjectParticipant[];
 
   @OneToMany(() => Task, task => task.project, {nullable: false})
-  tasks: Task[];
+  declare tasks: Task[];
 }

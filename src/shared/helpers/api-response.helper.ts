@@ -1,24 +1,31 @@
 import { InsertResult, UpdateResult } from 'typeorm';
 import { instanceToPlain } from 'class-transformer';
 
-export interface ApiActionResponse {
+type SerializedEntity = Record<string, unknown>;
+
+export interface ApiActionResponse extends ActionAdditionalFields {
   success: boolean;
   message?: string;
-  entity?: any;
+  entity?: SerializedEntity;
+}
+
+export interface ApiAuthToken {
+  accessToken: string;
+  expiresIn: string | undefined;
 }
 
 export interface ActionAdditionalFields {
-  authToken?: string;
+  authToken?: ApiAuthToken;
 }
 
-export interface ApiEntityResponse<Entity> {
+export interface ApiEntityResponse {
   success: boolean,
-  entity: Entity
+  entity: SerializedEntity
 }
 
-export interface ApiListResponse<Entity> {
+export interface ApiListResponse {
   success: boolean,
-  entityList: Entity[]
+  entityList: SerializedEntity[]
 }
 
 export class ApiResponseHelper {
@@ -42,14 +49,14 @@ export class ApiResponseHelper {
     return response;
   }
 
-  static entity(entityData: any): ApiEntityResponse<any> {
+  static entity(entityData: object): ApiEntityResponse {
     return {
       success: true,
       entity: instanceToPlain(entityData)
     }
   }
 
-  static list(listData: any[]): ApiListResponse<any> {
+  static list(listData: object[]): ApiListResponse {
     return {
       success: true,
       entityList: listData.map(entity => instanceToPlain(entity))

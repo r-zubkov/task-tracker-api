@@ -8,11 +8,13 @@ import {
   ParseUUIDPipe,
 } from '@nestjs/common';
 import { from, Observable } from 'rxjs';
+import type { Project } from '../../modules/project/project.entity';
 import { ProjectService } from '../../modules/project/project.service';
 import { catchError, switchMap, tap } from 'rxjs/operators';
+import type { AuthenticatedRequest } from '../interfaces/request.interface';
 
 @Injectable()
-export class ProjectInterceptor implements NestInterceptor {
+export class ProjectInterceptor implements NestInterceptor<unknown, unknown> {
 
   constructor(private projectService: ProjectService) {}
 
@@ -21,18 +23,21 @@ export class ProjectInterceptor implements NestInterceptor {
    * then and add project to request
    * or return 404 if not
    */
-  intercept(context: ExecutionContext, next: CallHandler): Observable<any> {
-    const request = context.switchToHttp().getRequest();
-    const user = request.user;
-    const projectUUID = request.params.projectUUID;
+  intercept(context: ExecutionContext, next: CallHandler<unknown>): Observable<unknown> {
+    const request = context.switchToHttp().getRequest<AuthenticatedRequest & {
+      params: { projectId: string };
+      project?: Project;
+    }>();
+    const { user, params } = request;
+    const { projectId } = params;
 
-    return from((new ParseUUIDPipe()).transform(projectUUID, { type: 'param' }))
+    return from((new ParseUUIDPipe()).transform(projectId, { type: 'param' }))
       .pipe(
         catchError(() => {
           throw new HttpException("Invalid UUID", HttpStatus.BAD_REQUEST);
         }),
         switchMap(() => {
-          const projectEntity = this.projectService.findEntity(user, projectUUID);
+          const projectEntity = this.projectService.findEntity(user, projectId);
           return from(projectEntity)
             .pipe(
               tap(entity => {

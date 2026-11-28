@@ -3,13 +3,14 @@ import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { getDataSourceToken, getRepositoryToken } from '@nestjs/typeorm';
 import { hashSync } from 'bcryptjs';
+import { strict as assert } from 'node:assert';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { User, UserRole } from '../src/modules/user/user.entity';
 
 describe('AppModule (e2e)', () => {
   let app: INestApplication;
-  const authConfig = {
+  const authConfig: Partial<Record<string, string>> = {
     AUTH_SECRETKEY: 'test-secret',
     AUTH_EXPIRESIN: '60',
   };
@@ -34,16 +35,16 @@ describe('AppModule (e2e)', () => {
       })
       .overrideProvider(getRepositoryToken(User))
       .useValue({
-        findOne: async ({ where }) =>
-          where.email === admin.email && where.isActive === admin.isActive
+        findOne: ({ where }: { where: Pick<User, 'email' | 'isActive'> }) =>
+          Promise.resolve(where.email === admin.email && where.isActive === admin.isActive
             ? admin
-            : null,
+            : null),
         createQueryBuilder: () => ({
-          orderBy: () => ({ getMany: async () => [admin] }),
+          orderBy: () => ({ getMany: () => Promise.resolve([admin]) }),
         }),
       })
       .overrideProvider(ConfigService)
-      .useValue({ get: (key: string) => authConfig[key] })
+      .useValue(new ConfigService(authConfig))
       .compile();
     app = moduleFixture.createNestApplication();
     await app.init();
@@ -72,17 +73,24 @@ describe('AppModule (e2e)', () => {
       .send(credentials)
       .expect(201);
 
-    expect(signIn.body.authToken).toEqual({
+    const signInBody: unknown = signIn.body;
+    assert(signInBody && typeof signInBody === 'object' && 'authToken' in signInBody);
+    const { authToken } = signInBody;
+    assert(authToken && typeof authToken === 'object' && 'accessToken' in authToken);
+    const { accessToken } = authToken;
+    assert(typeof accessToken === 'string');
+    expect(authToken).toEqual({
       expiresIn: authConfig.AUTH_EXPIRESIN,
-      accessToken: expect.any(String),
+      accessToken,
     });
 
     const users = await request(app.getHttpServer())
       .get('/users')
-      .set('Authorization', `Bearer ${signIn.body.authToken.accessToken}`)
+      .set('Authorization', `Bearer ${accessToken}`)
       .expect(200);
 
-    expect(users.body.entityList).toEqual([
+    const usersBody: unknown = users.body;
+    expect(usersBody).toHaveProperty('entityList', [
       { email: admin.email, isActive: true, role: UserRole.admin },
     ]);
   });

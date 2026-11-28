@@ -13,7 +13,7 @@ export class TaskCommentService {
     private taskCommentRepository: Repository<TaskComment>
   ) {}
 
-  async get(uuid: string): Promise<TaskComment> {
+  async get(uuid: string): Promise<TaskComment | null> {
     return await this.taskCommentRepository.findOne({
       where: {
         id: uuid
@@ -29,7 +29,8 @@ export class TaskCommentService {
   }
 
   async create(taskComment: CreateTaskCommentDto): Promise<InsertResult> {
-    return await this.taskCommentRepository.insert(taskComment)
+    const { task, author, ...fields } = taskComment;
+    return this.taskCommentRepository.insert({ ...fields, task: { id: task }, author: { id: author } });
   }
 
   async update(taskComment: UpdateTaskCommentDto, taskCommentUuid: string): Promise<UpdateResult> {

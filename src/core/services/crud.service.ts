@@ -1,4 +1,4 @@
-import { Repository, SelectQueryBuilder } from 'typeorm';
+import { ObjectLiteral, Repository, SelectQueryBuilder } from 'typeorm';
 import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { User } from '../../modules/user/user.entity';
 import { HttpException, HttpStatus } from '@nestjs/common';
@@ -9,7 +9,7 @@ import {
   ApiResponseHelper,
 } from '../../shared/helpers/api-response.helper';
 
-export abstract class CrudService<Entity> {
+export abstract class CrudService<Entity extends ObjectLiteral> {
 
   protected abstract entityAlias: string;
 
@@ -19,7 +19,7 @@ export abstract class CrudService<Entity> {
 
   protected abstract _buildQuery(user: User, uuid?: string): SelectQueryBuilder<Entity>;
 
-  async getEntity(user: User, uuid: string, notFoundMsg?: string): Promise<ApiEntityResponse<Entity> | HttpException> {
+  async getEntity(user: User, uuid: string, notFoundMsg?: string): Promise<ApiEntityResponse | HttpException> {
     const entity = await (this._buildQuery(user, uuid)).getOne();
 
     if (!entity) {
@@ -29,7 +29,7 @@ export abstract class CrudService<Entity> {
     return ApiResponseHelper.entity(entity);
   }
 
-  async getEntityList(user: User): Promise<ApiListResponse<Entity>> {
+  async getEntityList(user: User): Promise<ApiListResponse> {
     const query = this._buildQuery(user);
 
     const result = await query
@@ -38,20 +38,20 @@ export abstract class CrudService<Entity> {
     return ApiResponseHelper.list(result);
   }
 
-  async createEntity(entity: any): Promise<ApiActionResponse | HttpException> {
+  async createEntity(entity: QueryDeepPartialEntity<Entity>): Promise<ApiActionResponse | HttpException> {
     try {
       const result = await this.repository.insert(entity);
       return ApiResponseHelper.successAction('Entity successfully created', result);
-    } catch (err) {
+    } catch {
       throw new HttpException("An error occurred while creating entity", HttpStatus.BAD_REQUEST)
     }
   }
 
-  async updateEntity(entity: any, entityUUID: string): Promise<ApiActionResponse | HttpException> {
+  async updateEntity(entity: QueryDeepPartialEntity<Entity>, entityUUID: string): Promise<ApiActionResponse | HttpException> {
     try {
       const result = await this.repository.update(entityUUID, entity);
       return ApiResponseHelper.successAction('Entity successfully updated', result);
-    } catch (err) {
+    } catch {
       throw new HttpException("An error occurred while updating entity", HttpStatus.BAD_REQUEST)
     }
   }
@@ -75,7 +75,7 @@ export abstract class CrudService<Entity> {
     try {
       const result = await this.repository.update(uuid, status);
       return ApiResponseHelper.successAction(`${entityName} successfully ${completedText}`, result);
-    } catch (err) {
+    } catch {
       throw new HttpException(`An error occurred while ${progressingText} ${entityName.toLowerCase()}`, HttpStatus.BAD_REQUEST)
     }
   }

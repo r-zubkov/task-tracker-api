@@ -13,7 +13,7 @@ import { CrudService } from '../../core/services/crud.service';
 import { CrudInterface } from '../../core/interfaces/crud.interface';
 
 @Injectable()
-export class ProjectService extends CrudService<Project> implements CrudInterface<Project> {
+export class ProjectService extends CrudService<Project> implements CrudInterface<[project: CreateUpdateProjectDto, author: User], CreateUpdateProjectDto> {
 
   protected entityAlias = 'project';
 
@@ -43,15 +43,15 @@ export class ProjectService extends CrudService<Project> implements CrudInterfac
       .leftJoinAndSelect(`${this.entityAlias}.owner`, "owner");
   }
 
-  async getAll(user: User): Promise<ApiListResponse<Project>> {
+  async getAll(user: User): Promise<ApiListResponse> {
     return this.getEntityList(user);
   }
 
-  async get(user: User, uuid: string): Promise<ApiEntityResponse<Project> | HttpException> {
+  async get(user: User, uuid: string): Promise<ApiEntityResponse | HttpException> {
     return this.getEntity(user, uuid);
   }
 
-  async findEntity(user: User, uuid: string): Promise<Project> {
+  async findEntity(user: User, uuid: string): Promise<Project | null> {
     return await (this._buildQuery(user, uuid)).getOne();
   }
 

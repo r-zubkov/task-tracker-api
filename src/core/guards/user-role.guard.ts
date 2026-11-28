@@ -1,5 +1,6 @@
 import { Injectable, CanActivate, ExecutionContext } from '@nestjs/common';
-import { User, UserRole } from '../../modules/user/user.entity';
+import { UserRole } from '../../modules/user/user.entity';
+import type { AuthenticatedRequest } from '../interfaces/request.interface';
 
 @Injectable()
 export class UserRoleGuard implements CanActivate {
@@ -7,8 +8,7 @@ export class UserRoleGuard implements CanActivate {
   constructor(private role: UserRole) {}
 
   canActivate(context: ExecutionContext): boolean {
-    const request = context.switchToHttp().getRequest();
-    const user: User = request.user;
+    const { user } = context.switchToHttp().getRequest<AuthenticatedRequest>();
 
     return user.role === this.role;
   }

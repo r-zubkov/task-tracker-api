@@ -6,7 +6,7 @@ import { JwtPayload } from './jwt.strategy';
 import { User } from '../user/user.entity';
 import { LoginUserDto } from '../user/dto/login-user.dto';
 import { ConfigService } from '@nestjs/config';
-import { ApiActionResponse, ApiResponseHelper } from '../../shared/helpers/api-response.helper';
+import { ApiActionResponse, ApiAuthToken, ApiResponseHelper } from '../../shared/helpers/api-response.helper';
 
 @Injectable()
 export class AuthService {
@@ -21,7 +21,7 @@ export class AuthService {
     try {
       await this.usersService.create(userDto);
       return ApiResponseHelper.successAction('User successfully registered')
-    } catch (err) {
+    } catch {
       throw new HttpException("An error occurred while registering user", HttpStatus.BAD_REQUEST)
     }
   }
@@ -33,11 +33,11 @@ export class AuthService {
     return ApiResponseHelper.successAction('Success', null, { authToken: token })
   }
 
-  private _createToken({ email }: User): any {
+  private _createToken({ email }: User): ApiAuthToken {
     const user: JwtPayload = { email };
     const accessToken = this.jwtService.sign(user);
     return {
-      expiresIn: this.configService.get('AUTH_EXPIRESIN'),
+      expiresIn: this.configService.get<string>('AUTH_EXPIRESIN'),
       accessToken,
     };
   }

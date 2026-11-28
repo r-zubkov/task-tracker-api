@@ -1,15 +1,15 @@
 import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
-import { User } from '../../modules/user/user.entity';
+import type { AuthenticatedRequest } from '../interfaces/request.interface';
 
 @Injectable()
 export class ProfileUpdateGuard implements CanActivate {
 
-  constructor(private userUUID: string = null) {}
+  constructor(private userUUID?: string) {}
 
   canActivate(context: ExecutionContext): boolean {
-    const request = context.switchToHttp().getRequest();
-    const user: User = request.user;
-    const userUUID: string = this.userUUID || request.params.userUuid;
+    const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
+    const { user } = request;
+    const userUUID = this.userUUID || request.params.userUUID;
 
     return user.isAdmin || user.id === userUUID;
   }

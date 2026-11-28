@@ -17,7 +17,7 @@ export class TaskService {
     private taskFlowService: TaskFlowService
   ) {}
 
-  async get(uuid: string): Promise<Task> {
+  async get(uuid: string): Promise<Task | null> {
     return await this.taskRepository.findOne({
       where: {id: uuid},
       relations: ['project', 'executor', 'checker', 'author',
@@ -55,11 +55,13 @@ export class TaskService {
   }
 
   async create(task: CreateTaskDto): Promise<InsertResult> {
-    return await this.taskRepository.insert(task)
+    const { executor, checker, ...fields } = task;
+    return this.taskRepository.insert({ ...fields, executor: { id: executor }, checker: { id: checker } });
   }
 
   async update(task: UpdateTaskDto, projectUuid: string): Promise<UpdateResult> {
-    return await this.taskRepository.update(projectUuid, task)
+    const { executor, checker, ...fields } = task;
+    return this.taskRepository.update(projectUuid, { ...fields, executor: { id: executor }, checker: { id: checker } });
   }
 
   async updateStatus(status: UpdateTaskStatusDto, taskUuid: string): Promise<UpdateResult | boolean> {

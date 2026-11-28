@@ -18,6 +18,7 @@ import { JwtAuthGuard } from '../../core/guards/jwt-auth.guard';
 import { Role } from '../../core/decorators/role.decorator';
 import { UserRole } from './user.entity';
 import { ProfileUpdate } from '../../core/decorators/profile-update.decorator';
+import type { AuthenticatedRequest } from '../../core/interfaces/request.interface';
 
 @Controller('users')
 @UseGuards(JwtAuthGuard)
@@ -29,12 +30,12 @@ export class UserController {
 
   @Get()
   @Role(UserRole.admin)
-  getAll(@Req() request) {
+  getAll(@Req() request: AuthenticatedRequest) {
     return this.userService.getAll(request.user);
   }
 
   @Get(':uuid')
-  get(@Req() request, @Param('uuid', ParseUUIDPipe) uuid: string) {
+  get(@Req() request: AuthenticatedRequest, @Param('uuid', ParseUUIDPipe) uuid: string) {
     return this.userService.get(request.user, uuid);
   }
 

@@ -6,23 +6,23 @@ import { Task } from '../task/task.entity';
 export class TaskComment {
 
   @PrimaryGeneratedColumn('uuid')
-  id: string;
+  declare id: string;
 
   @Column({length: 1000, nullable: false})
-  text: string;
+  declare text: string;
 
-  @Column({name: 'change_reason', length: 150, nullable: true})
-  changeReason: string;
+  @Column('varchar', {name: 'change_reason', length: 150, nullable: true})
+  declare changeReason: string | null;
 
   @Column('datetime', {name: 'updated_at', nullable: true})
-  updatedAt: string;
+  declare updatedAt: string | null;
 
   @Column('datetime', {name: 'created_at', nullable: false})
-  createdAt: string;
+  declare createdAt: string;
 
   @ManyToOne(() => User, user => user.taskAuthor, {nullable: false})
-  author: User;
+  declare author: User;
 
   @ManyToOne(() => Task, task => task.taskComments, {nullable: false})
-  task: Task;
+  declare task: Task;
 }

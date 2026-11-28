@@ -6,5 +6,5 @@ export class ProjectParticipantsDto {
   @ArrayMinSize(1)
   @ArrayMaxSize(100)
   @IsUUID('4', {each: true})
-  userIds: string[];
+  declare userIds: string[];
 }

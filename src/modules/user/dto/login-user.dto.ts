@@ -6,10 +6,10 @@ export class LoginUserDto {
   @Length(5, 32)
   @IsEmail()
   @Expose()
-  readonly email: string;
+  declare readonly email: string;
 
   @IsString()
   @Length(5, 20)
   @Expose()
-  readonly password: string;
+  declare readonly password: string;
 }

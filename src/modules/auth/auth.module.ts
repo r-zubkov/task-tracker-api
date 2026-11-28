@@ -18,12 +18,14 @@ import { UserModule } from '../user/user.module';
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
-      useFactory: async (configService: ConfigService) => ({
-        secret: configService.get('AUTH_SECRETKEY'),
-        signOptions: {
-          expiresIn: `${configService.get('AUTH_EXPIRESIN')}s`,
-        },
-      }),
+      useFactory: (configService: ConfigService) => {
+        const configuredExpiry = configService.getOrThrow<string>('AUTH_EXPIRESIN').trim();
+
+        return {
+          secret: configService.getOrThrow<string>('AUTH_SECRETKEY'),
+          signOptions: { expiresIn: Math.floor(Number(configuredExpiry || NaN)) },
+        };
+      },
     }),
   ],
   controllers: [AuthController],
