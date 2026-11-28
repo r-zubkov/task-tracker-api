@@ -20,7 +20,6 @@ import type { AuthenticatedRequest } from '../../core/interfaces/request.interfa
 @Controller('projects')
 @UseGuards(JwtAuthGuard)
 export class ProjectController {
-
   constructor(private readonly projectService: ProjectService) {}
 
   @Get()
@@ -29,13 +28,19 @@ export class ProjectController {
   }
 
   @Get(':uuid')
-  get(@Req() request: AuthenticatedRequest, @Param('uuid', ParseUUIDPipe) uuid: string) {
+  get(
+    @Req() request: AuthenticatedRequest,
+    @Param('uuid', ParseUUIDPipe) uuid: string,
+  ) {
     return this.projectService.get(request.user, uuid);
   }
 
   @Post()
   @Role(UserRole.admin)
-  create(@Body(new ValidationPipe()) project: CreateUpdateProjectDto, @Req() request: AuthenticatedRequest) {
+  create(
+    @Body(new ValidationPipe()) project: CreateUpdateProjectDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
     return this.projectService.create(project, request.user);
   }
 
@@ -43,7 +48,7 @@ export class ProjectController {
   @Role(UserRole.admin)
   update(
     @Body(new ValidationPipe()) project: CreateUpdateProjectDto,
-    @Param('uuid', ParseUUIDPipe) uuid: string
+    @Param('uuid', ParseUUIDPipe) uuid: string,
   ) {
     return this.projectService.update(project, uuid);
   }

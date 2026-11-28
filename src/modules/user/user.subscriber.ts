@@ -1,4 +1,9 @@
-import { DataSource, EntitySubscriberInterface, EventSubscriber, InsertEvent } from 'typeorm';
+import {
+  DataSource,
+  EntitySubscriberInterface,
+  EventSubscriber,
+  InsertEvent,
+} from 'typeorm';
 import { User } from './user.entity';
 import * as bcrypt from 'bcryptjs';
 

@@ -1,4 +1,10 @@
-import { Column, Entity, ManyToOne, OneToMany, PrimaryGeneratedColumn } from 'typeorm';
+import {
+  Column,
+  Entity,
+  ManyToOne,
+  OneToMany,
+  PrimaryGeneratedColumn,
+} from 'typeorm';
 import { User } from '../user/user.entity';
 import { TaskComment } from '../task-comment/task-comment.entity';
 import { TaskTime } from '../task-time/task-time.entity';
@@ -7,7 +13,7 @@ import { Project } from '../project/project.entity';
 export enum PriorityType {
   low = 'low',
   regular = 'regular',
-  high = 'high'
+  high = 'high',
 }
 
 export enum TaskStatusType {
@@ -16,70 +22,74 @@ export enum TaskStatusType {
   delayed = 'delayed',
   rejected = 'rejected',
   completed = 'completed',
-  returned = 'returned'
+  returned = 'returned',
 }
 
 @Entity()
 export class Task {
-
   @PrimaryGeneratedColumn('uuid')
   declare id: string;
 
-  @Column({length: 50, nullable: false})
+  @Column({ length: 50, nullable: false })
   declare name: string;
 
-  @Column('enum', {enum: [PriorityType.low, PriorityType.regular, PriorityType.high]})
+  @Column('enum', {
+    enum: [PriorityType.low, PriorityType.regular, PriorityType.high],
+  })
   declare priority: PriorityType;
 
-  @Column('enum', {enum: [
-    TaskStatusType.new,
-    TaskStatusType.inWork,
-    TaskStatusType.delayed,
-    TaskStatusType.rejected,
-    TaskStatusType.completed,
-    TaskStatusType.returned,
-  ], default: TaskStatusType.new})
+  @Column('enum', {
+    enum: [
+      TaskStatusType.new,
+      TaskStatusType.inWork,
+      TaskStatusType.delayed,
+      TaskStatusType.rejected,
+      TaskStatusType.completed,
+      TaskStatusType.returned,
+    ],
+    default: TaskStatusType.new,
+  })
   declare status: TaskStatusType;
 
-  @Column({name: 'estimated_time', unsigned: true, nullable: false})
+  @Column({ name: 'estimated_time', unsigned: true, nullable: false })
   declare estimatedTime: number;
 
-  @Column('varchar', {length: 5000, nullable: true})
+  @Column('varchar', { length: 5000, nullable: true })
   declare description: string | null;
 
-  @Column('datetime', {name: 'time_start', nullable: true})
+  @Column('datetime', { name: 'time_start', nullable: true })
   declare timeStart: Date | null;
 
-  @Column('datetime', {name: 'time_end', nullable: true})
+  @Column('datetime', { name: 'time_end', nullable: true })
   declare timeEnd: Date | null;
 
-  @Column('datetime', {name: 'started_at', nullable: true})
+  @Column('datetime', { name: 'started_at', nullable: true })
   declare startedAt: Date | null;
 
-  @Column('datetime', {name: 'executed_at', nullable: true})
+  @Column('datetime', { name: 'executed_at', nullable: true })
   declare executedAt: Date | null;
 
-  @Column('datetime', {name: 'updated_at', nullable: true})
+  @Column('datetime', { name: 'updated_at', nullable: true })
   declare updatedAt: string | null;
 
-  @Column('datetime', {name: 'created_at', nullable: false})
+  @Column('datetime', { name: 'created_at', nullable: false })
   declare createdAt: string;
 
-  @ManyToOne(() => Project, project => project.tasks, {nullable: false})
+  @ManyToOne(() => Project, (project) => project.tasks, { nullable: false })
   declare project: Project;
 
-  @ManyToOne(() => User, user => user.taskExecutor, {nullable: false})
+  @ManyToOne(() => User, (user) => user.taskExecutor, { nullable: false })
   declare executor: User;
 
-  @ManyToOne(() => User, user => user.taskChecker, {nullable: false})
+  @ManyToOne(() => User, (user) => user.taskChecker, { nullable: false })
   declare checker: User;
 
-  @ManyToOne(() => User, user => user.taskAuthor, {nullable: false})
+  @ManyToOne(() => User, (user) => user.taskAuthor, { nullable: false })
   declare author: User;
 
-  @OneToMany(() => TaskComment, taskComment => taskComment.task)
+  @OneToMany(() => TaskComment, (taskComment) => taskComment.task)
   declare taskComments: TaskComment[];
 
-  @OneToMany(() => TaskTime, taskTime => taskTime.task)
+  @OneToMany(() => TaskTime, (taskTime) => taskTime.task)
   declare taskTrackedTime: TaskTime[];
 }

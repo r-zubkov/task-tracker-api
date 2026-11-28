@@ -6,20 +6,26 @@ import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { LoginUserDto } from './dto/login-user.dto';
 import * as bcrypt from 'bcryptjs';
-import { ApiActionResponse, ApiEntityResponse, ApiListResponse } from '../../shared/helpers/api-response.helper';
+import {
+  ApiActionResponse,
+  ApiEntityResponse,
+  ApiListResponse,
+} from '../../shared/helpers/api-response.helper';
 import { CrudService } from '../../core/services/crud.service';
 import { CrudInterface } from '../../core/interfaces/crud.interface';
 
 @Injectable()
-export class UserService extends CrudService<User> implements CrudInterface<[user: CreateUserDto], UpdateUserDto> {
-
+export class UserService
+  extends CrudService<User>
+  implements CrudInterface<[user: CreateUserDto], UpdateUserDto>
+{
   protected entityAlias = 'user';
 
   constructor(
     @InjectRepository(User)
     repository: Repository<User>,
   ) {
-    super(repository)
+    super(repository);
   }
 
   protected _buildQuery(user: User, uuid?: string): SelectQueryBuilder<User> {
@@ -31,13 +37,18 @@ export class UserService extends CrudService<User> implements CrudInterface<[use
 
     // for non-admin, return only the active user
     if (!user.isAdmin) {
-      query.andWhere(`${this.entityAlias}.isActive = :isActive`, { isActive: true })
+      query.andWhere(`${this.entityAlias}.isActive = :isActive`, {
+        isActive: true,
+      });
     }
 
     if (uuid && user.isAdmin) {
       query
         .leftJoinAndSelect(`${this.entityAlias}.projectOwner`, 'projectOwner')
-        .leftJoinAndSelect(`${this.entityAlias}.projectParticipants`, 'projectParticipant')
+        .leftJoinAndSelect(
+          `${this.entityAlias}.projectParticipants`,
+          'projectParticipant',
+        );
     }
 
     return query;
@@ -47,36 +58,56 @@ export class UserService extends CrudService<User> implements CrudInterface<[use
     return this.getEntityList(user);
   }
 
-  async get(user: User, uuid: string): Promise<ApiEntityResponse | HttpException> {
+  async get(
+    user: User,
+    uuid: string,
+  ): Promise<ApiEntityResponse | HttpException> {
     return this.getEntity(user, uuid);
   }
 
-  async create(user: CreateUserDto): Promise<ApiActionResponse | HttpException> {
-    return this.createEntity(user)
+  async create(
+    user: CreateUserDto,
+  ): Promise<ApiActionResponse | HttpException> {
+    return this.createEntity(user);
   }
 
-  async update(user: UpdateUserDto, userUUID: string): Promise<ApiActionResponse | HttpException> {
+  async update(
+    user: UpdateUserDto,
+    userUUID: string,
+  ): Promise<ApiActionResponse | HttpException> {
     return this.updateEntity(user, userUUID);
   }
 
   async delete(uuid: string): Promise<ApiActionResponse | HttpException> {
-    return this.updateStatus(uuid, { isActive: false }, 'User', 'blocked', 'blocking')
+    return this.updateStatus(
+      uuid,
+      { isActive: false },
+      'User',
+      'blocked',
+      'blocking',
+    );
   }
 
   async restore(uuid: string): Promise<ApiActionResponse | HttpException> {
-    return this.updateStatus(uuid, { isActive: true }, 'User', 'activated', 'activating')
+    return this.updateStatus(
+      uuid,
+      { isActive: true },
+      'User',
+      'activated',
+      'activating',
+    );
   }
 
   async findUsersByIds(uuids: string[]): Promise<User[]> {
     return await this.repository.find({
       where: { id: In(uuids), isActive: true },
-      relations: ['projectParticipants']
+      relations: ['projectParticipants'],
     });
   }
 
   async findByEmail({ email, password }: LoginUserDto): Promise<User> {
     const user = await this.repository.findOne({
-      where: { email: email, isActive: true }
+      where: { email: email, isActive: true },
     });
     const errMessage = 'Invalid password or email';
 
@@ -94,11 +125,14 @@ export class UserService extends CrudService<User> implements CrudInterface<[use
 
   async findByPayload({ email }: Pick<User, 'email'>): Promise<User | null> {
     return await this.repository.findOne({
-      where: { email: email, isActive: true }
+      where: { email: email, isActive: true },
     });
   }
 
-  async comparePasswords(userPassword: string, currentPassword: string): Promise<boolean> {
+  async comparePasswords(
+    userPassword: string,
+    currentPassword: string,
+  ): Promise<boolean> {
     return await bcrypt.compare(currentPassword, userPassword);
-  };
+  }
 }

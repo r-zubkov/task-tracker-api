@@ -19,31 +19,34 @@ export interface ActionAdditionalFields {
 }
 
 export interface ApiEntityResponse {
-  success: boolean,
-  entity: SerializedEntity
+  success: boolean;
+  entity: SerializedEntity;
 }
 
 export interface ApiListResponse {
-  success: boolean,
-  entityList: SerializedEntity[]
+  success: boolean;
+  entityList: SerializedEntity[];
 }
 
 export class ApiResponseHelper {
   static successAction(
     message: string,
     entity: InsertResult | UpdateResult | null = null,
-    additionalFields: ActionAdditionalFields | null = null
+    additionalFields: ActionAdditionalFields | null = null,
   ): ApiActionResponse {
     let response: ApiActionResponse = {
       success: true,
       message: message,
-    }
+    };
 
     if (entity) {
-      response = {...response, entity: instanceToPlain(entity.generatedMaps[0])}
+      response = {
+        ...response,
+        entity: instanceToPlain(entity.generatedMaps[0]),
+      };
     }
     if (additionalFields) {
-      response = {...response, ...additionalFields}
+      response = { ...response, ...additionalFields };
     }
 
     return response;
@@ -52,14 +55,14 @@ export class ApiResponseHelper {
   static entity(entityData: object): ApiEntityResponse {
     return {
       success: true,
-      entity: instanceToPlain(entityData)
-    }
+      entity: instanceToPlain(entityData),
+    };
   }
 
   static list(listData: object[]): ApiListResponse {
     return {
       success: true,
-      entityList: listData.map(entity => instanceToPlain(entity))
-    }
+      entityList: listData.map((entity) => instanceToPlain(entity)),
+    };
   }
 }

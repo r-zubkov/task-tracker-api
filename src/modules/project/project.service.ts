@@ -13,18 +13,27 @@ import { CrudService } from '../../core/services/crud.service';
 import { CrudInterface } from '../../core/interfaces/crud.interface';
 
 @Injectable()
-export class ProjectService extends CrudService<Project> implements CrudInterface<[project: CreateUpdateProjectDto, author: User], CreateUpdateProjectDto> {
-
+export class ProjectService
+  extends CrudService<Project>
+  implements
+    CrudInterface<
+      [project: CreateUpdateProjectDto, author: User],
+      CreateUpdateProjectDto
+    >
+{
   protected entityAlias = 'project';
 
   constructor(
     @InjectRepository(Project)
-    repository: Repository<Project>
+    repository: Repository<Project>,
   ) {
     super(repository);
   }
 
-  protected _buildQuery(user: User, uuid?: string): SelectQueryBuilder<Project> {
+  protected _buildQuery(
+    user: User,
+    uuid?: string,
+  ): SelectQueryBuilder<Project> {
     const query = this.repository.createQueryBuilder(this.entityAlias);
 
     if (uuid) {
@@ -34,40 +43,65 @@ export class ProjectService extends CrudService<Project> implements CrudInterfac
     // for non-admin, return only the active project, and the project where the user is a participant
     if (!user.isAdmin) {
       query
-        .leftJoin(`${this.entityAlias}.projectParticipants`, "projectParticipant")
-        .andWhere(`${this.entityAlias}.isActive = :isActive`, { isActive: true })
+        .leftJoin(
+          `${this.entityAlias}.projectParticipants`,
+          'projectParticipant',
+        )
+        .andWhere(`${this.entityAlias}.isActive = :isActive`, {
+          isActive: true,
+        })
         .andWhere(`projectParticipant.userId = :userId`, { userId: user.id });
     }
 
-    return query
-      .leftJoinAndSelect(`${this.entityAlias}.owner`, "owner");
+    return query.leftJoinAndSelect(`${this.entityAlias}.owner`, 'owner');
   }
 
   async getAll(user: User): Promise<ApiListResponse> {
     return this.getEntityList(user);
   }
 
-  async get(user: User, uuid: string): Promise<ApiEntityResponse | HttpException> {
+  async get(
+    user: User,
+    uuid: string,
+  ): Promise<ApiEntityResponse | HttpException> {
     return this.getEntity(user, uuid);
   }
 
   async findEntity(user: User, uuid: string): Promise<Project | null> {
-    return await (this._buildQuery(user, uuid)).getOne();
+    return await this._buildQuery(user, uuid).getOne();
   }
 
-  async create(project: CreateUpdateProjectDto, author: User): Promise<ApiActionResponse | HttpException> {
-    return this.createEntity({...project, owner: author});
+  async create(
+    project: CreateUpdateProjectDto,
+    author: User,
+  ): Promise<ApiActionResponse | HttpException> {
+    return this.createEntity({ ...project, owner: author });
   }
 
-  async update(project: CreateUpdateProjectDto, projectUUID: string): Promise<ApiActionResponse | HttpException> {
+  async update(
+    project: CreateUpdateProjectDto,
+    projectUUID: string,
+  ): Promise<ApiActionResponse | HttpException> {
     return this.updateEntity(project, projectUUID);
   }
 
   async delete(uuid: string): Promise<ApiActionResponse | HttpException> {
-    return this.updateStatus(uuid, { isActive: false }, 'Project', 'suspended', 'suspending');
+    return this.updateStatus(
+      uuid,
+      { isActive: false },
+      'Project',
+      'suspended',
+      'suspending',
+    );
   }
 
   async restore(uuid: string): Promise<ApiActionResponse | HttpException> {
-    return this.updateStatus(uuid, { isActive: true }, 'Project', 'activated', 'activating');
+    return this.updateStatus(
+      uuid,
+      { isActive: true },
+      'Project',
+      'activated',
+      'activating',
+    );
   }
 }

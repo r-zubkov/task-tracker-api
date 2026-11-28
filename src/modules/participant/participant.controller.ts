@@ -1,6 +1,7 @@
 import {
   Body,
-  Controller, Delete,
+  Controller,
+  Delete,
   Get,
   Post,
   Req,
@@ -20,7 +21,6 @@ import type { ProjectRequest } from '../../core/interfaces/request.interface';
 @UseGuards(JwtAuthGuard)
 @UseInterceptors(ProjectInterceptor)
 export class ParticipantController {
-
   constructor(private readonly participantService: ParticipantService) {}
 
   @Get()
@@ -32,18 +32,23 @@ export class ParticipantController {
   @Role(UserRole.admin)
   addParticipant(
     @Body(new ValidationPipe()) projectParticipants: ProjectParticipantsDto,
-    @Req() request: ProjectRequest
+    @Req() request: ProjectRequest,
   ) {
-    return this.participantService.addParticipants(projectParticipants, request.project);
+    return this.participantService.addParticipants(
+      projectParticipants,
+      request.project,
+    );
   }
 
   @Delete()
   @Role(UserRole.admin)
   deleteParticipants(
     @Body(new ValidationPipe()) projectParticipants: ProjectParticipantsDto,
-    @Req() request: ProjectRequest
+    @Req() request: ProjectRequest,
   ) {
-    return this.participantService.deleteParticipants(projectParticipants, request.project);
+    return this.participantService.deleteParticipants(
+      projectParticipants,
+      request.project,
+    );
   }
-
 }

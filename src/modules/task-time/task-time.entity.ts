@@ -4,28 +4,29 @@ import { Task } from '../task/task.entity';
 
 @Entity()
 export class TaskTime {
-
   @PrimaryGeneratedColumn('uuid')
   declare id: string;
 
-  @Column('datetime', {nullable: false})
+  @Column('datetime', { nullable: false })
   declare date: Date;
 
-  @Column({name: 'time_spent', unsigned: true, nullable: false})
+  @Column({ name: 'time_spent', unsigned: true, nullable: false })
   declare timeSpent: number;
 
-  @Column('varchar', {name: 'change_reason', length: 150, nullable: true})
+  @Column('varchar', { name: 'change_reason', length: 150, nullable: true })
   declare changeReason: string | null;
 
-  @Column('datetime', {name: 'updated_at', nullable: true})
+  @Column('datetime', { name: 'updated_at', nullable: true })
   declare updatedAt: string | null;
 
-  @Column('datetime', {name: 'created_at', nullable: false})
+  @Column('datetime', { name: 'created_at', nullable: false })
   declare createdAt: string;
 
-  @ManyToOne(() => User, user => user.taskAuthorTrackedTime, {nullable: false})
+  @ManyToOne(() => User, (user) => user.taskAuthorTrackedTime, {
+    nullable: false,
+  })
   declare author: User;
 
-  @ManyToOne(() => Task, task => task.taskTrackedTime, {nullable: false})
+  @ManyToOne(() => Task, (task) => task.taskTrackedTime, { nullable: false })
   declare task: Task;
 }

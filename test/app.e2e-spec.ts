@@ -36,9 +36,11 @@ describe('AppModule (e2e)', () => {
       .overrideProvider(getRepositoryToken(User))
       .useValue({
         findOne: ({ where }: { where: Pick<User, 'email' | 'isActive'> }) =>
-          Promise.resolve(where.email === admin.email && where.isActive === admin.isActive
-            ? admin
-            : null),
+          Promise.resolve(
+            where.email === admin.email && where.isActive === admin.isActive
+              ? admin
+              : null,
+          ),
         createQueryBuilder: () => ({
           orderBy: () => ({ getMany: () => Promise.resolve([admin]) }),
         }),
@@ -62,9 +64,7 @@ describe('AppModule (e2e)', () => {
   });
 
   it('requires authentication for GET /users', () => {
-    return request(app.getHttpServer())
-      .get('/users')
-      .expect(401);
+    return request(app.getHttpServer()).get('/users').expect(401);
   });
 
   it('accepts a JWT issued by POST /auth/sign-in on GET /users', async () => {
@@ -74,9 +74,13 @@ describe('AppModule (e2e)', () => {
       .expect(201);
 
     const signInBody: unknown = signIn.body;
-    assert(signInBody && typeof signInBody === 'object' && 'authToken' in signInBody);
+    assert(
+      signInBody && typeof signInBody === 'object' && 'authToken' in signInBody,
+    );
     const { authToken } = signInBody;
-    assert(authToken && typeof authToken === 'object' && 'accessToken' in authToken);
+    assert(
+      authToken && typeof authToken === 'object' && 'accessToken' in authToken,
+    );
     const { accessToken } = authToken;
     assert(typeof accessToken === 'string');
     expect(authToken).toEqual({

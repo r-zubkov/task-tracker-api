@@ -10,25 +10,32 @@ import { TaskFlowService } from './task-flow.service';
 
 @Injectable()
 export class TaskService {
-
   constructor(
     @InjectRepository(Task)
     private taskRepository: Repository<Task>,
-    private taskFlowService: TaskFlowService
+    private taskFlowService: TaskFlowService,
   ) {}
 
   async get(uuid: string): Promise<Task | null> {
     return await this.taskRepository.findOne({
-      where: {id: uuid},
-      relations: ['project', 'executor', 'checker', 'author',
-        'taskComments', 'taskComments.author',
-        'taskTrackedTime', 'taskTrackedTime.author'],
+      where: { id: uuid },
+      relations: [
+        'project',
+        'executor',
+        'checker',
+        'author',
+        'taskComments',
+        'taskComments.author',
+        'taskTrackedTime',
+        'taskTrackedTime.author',
+      ],
     });
   }
 
   async getAll(): Promise<Task[]> {
-    return await this.taskRepository.find(
-      { relations: ['project', 'executor', 'checker', 'author'], });
+    return await this.taskRepository.find({
+      relations: ['project', 'executor', 'checker', 'author'],
+    });
   }
 
   // TODO
@@ -47,33 +54,56 @@ export class TaskService {
   async getUserTrackedTime(userUuid: string): Promise<Task[]> {
     return await this.taskRepository
       .createQueryBuilder('task')
-      .leftJoinAndSelect("task.taskTrackedTime", "taskTrackedTime")
-      .leftJoinAndSelect("task.project", "project")
-      .leftJoinAndSelect("taskTrackedTime.author", "author")
-      .where("author.id = :id", { id: userUuid })
+      .leftJoinAndSelect('task.taskTrackedTime', 'taskTrackedTime')
+      .leftJoinAndSelect('task.project', 'project')
+      .leftJoinAndSelect('taskTrackedTime.author', 'author')
+      .where('author.id = :id', { id: userUuid })
       .getMany();
   }
 
   async create(task: CreateTaskDto): Promise<InsertResult> {
     const { executor, checker, ...fields } = task;
-    return this.taskRepository.insert({ ...fields, executor: { id: executor }, checker: { id: checker } });
+    return this.taskRepository.insert({
+      ...fields,
+      executor: { id: executor },
+      checker: { id: checker },
+    });
   }
 
-  async update(task: UpdateTaskDto, projectUuid: string): Promise<UpdateResult> {
+  async update(
+    task: UpdateTaskDto,
+    projectUuid: string,
+  ): Promise<UpdateResult> {
     const { executor, checker, ...fields } = task;
-    return this.taskRepository.update(projectUuid, { ...fields, executor: { id: executor }, checker: { id: checker } });
+    return this.taskRepository.update(projectUuid, {
+      ...fields,
+      executor: { id: executor },
+      checker: { id: checker },
+    });
   }
 
-  async updateStatus(status: UpdateTaskStatusDto, taskUuid: string): Promise<UpdateResult | boolean> {
+  async updateStatus(
+    status: UpdateTaskStatusDto,
+    taskUuid: string,
+  ): Promise<UpdateResult | boolean> {
     const task = await this.taskRepository.findOneBy({ id: taskUuid });
     const newStatus = status.newStatus;
 
-    if(task && this.taskFlowService.isAvailableNextStatus(task.status, newStatus)) {
+    if (
+      task &&
+      this.taskFlowService.isAvailableNextStatus(task.status, newStatus)
+    ) {
       return await this.taskRepository.update(taskUuid, {
         status: newStatus,
-        startedAt: (newStatus === TaskStatusType.inWork) ? DateHelper.formatToDbDateTime(new Date()) : task.startedAt,
-        executedAt: (newStatus === TaskStatusType.completed) ? DateHelper.formatToDbDateTime(new Date()) : task.executedAt
-      })
+        startedAt:
+          newStatus === TaskStatusType.inWork
+            ? DateHelper.formatToDbDateTime(new Date())
+            : task.startedAt,
+        executedAt:
+          newStatus === TaskStatusType.completed
+            ? DateHelper.formatToDbDateTime(new Date())
+            : task.executedAt,
+      });
     }
 
     return false;

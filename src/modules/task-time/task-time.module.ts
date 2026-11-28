@@ -8,6 +8,6 @@ import { TaskTimeSubscriber } from './task-time.subscriber';
 @Module({
   imports: [TypeOrmModule.forFeature([TaskTime])],
   providers: [TaskTimeService, TaskTimeSubscriber],
-  controllers: [TaskTimeController]
+  controllers: [TaskTimeController],
 })
 export class TaskTimeModule {}

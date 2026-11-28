@@ -5,9 +5,7 @@ import { LoginUserDto } from '../user/dto/login-user.dto';
 
 @Controller('auth')
 export class AuthController {
-  constructor(
-    private readonly authService: AuthService
-  ) {}
+  constructor(private readonly authService: AuthService) {}
 
   @Post('sign-up')
   public async register(@Body(new ValidationPipe()) user: CreateUserDto) {

@@ -7,16 +7,15 @@ import { UpdateTaskTimeDto } from './dto/update-task-time.dto';
 
 @Injectable()
 export class TaskTimeService {
-
   constructor(
     @InjectRepository(TaskTime)
-    private taskCommentRepository: Repository<TaskTime>
+    private taskCommentRepository: Repository<TaskTime>,
   ) {}
 
   async get(uuid: string): Promise<TaskTime | null> {
     return await this.taskCommentRepository.findOne({
       where: {
-        id: uuid
+        id: uuid,
       },
       relations: ['author', 'task'],
     });
@@ -30,10 +29,17 @@ export class TaskTimeService {
 
   async create(taskTime: CreateTaskTimeDto): Promise<InsertResult> {
     const { task, author, ...fields } = taskTime;
-    return this.taskCommentRepository.insert({ ...fields, task: { id: task }, author: { id: author } });
+    return this.taskCommentRepository.insert({
+      ...fields,
+      task: { id: task },
+      author: { id: author },
+    });
   }
 
-  async update(taskTime: UpdateTaskTimeDto, taskTimeUuid: string): Promise<UpdateResult> {
-    return await this.taskCommentRepository.update(taskTimeUuid, taskTime)
+  async update(
+    taskTime: UpdateTaskTimeDto,
+    taskTimeUuid: string,
+  ): Promise<UpdateResult> {
+    return await this.taskCommentRepository.update(taskTimeUuid, taskTime);
   }
 }

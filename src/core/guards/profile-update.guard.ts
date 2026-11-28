@@ -3,7 +3,6 @@ import type { AuthenticatedRequest } from '../interfaces/request.interface';
 
 @Injectable()
 export class ProfileUpdateGuard implements CanActivate {
-
   constructor(private userUUID?: string) {}
 
   canActivate(context: ExecutionContext): boolean {

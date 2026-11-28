@@ -1,4 +1,12 @@
-import { IsInt, IsOptional, IsPositive, IsString, Length, Max, Min } from 'class-validator';
+import {
+  IsInt,
+  IsOptional,
+  IsPositive,
+  IsString,
+  Length,
+  Max,
+  Min,
+} from 'class-validator';
 import { Expose } from 'class-transformer';
 
 export class UpdateTaskTimeDto {

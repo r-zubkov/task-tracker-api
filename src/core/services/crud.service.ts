@@ -10,20 +10,27 @@ import {
 } from '../../shared/helpers/api-response.helper';
 
 export abstract class CrudService<Entity extends ObjectLiteral> {
-
   protected abstract entityAlias: string;
 
-  protected constructor(
-    protected repository: Repository<Entity>
-  ) {}
+  protected constructor(protected repository: Repository<Entity>) {}
 
-  protected abstract _buildQuery(user: User, uuid?: string): SelectQueryBuilder<Entity>;
+  protected abstract _buildQuery(
+    user: User,
+    uuid?: string,
+  ): SelectQueryBuilder<Entity>;
 
-  async getEntity(user: User, uuid: string, notFoundMsg?: string): Promise<ApiEntityResponse | HttpException> {
-    const entity = await (this._buildQuery(user, uuid)).getOne();
+  async getEntity(
+    user: User,
+    uuid: string,
+    notFoundMsg?: string,
+  ): Promise<ApiEntityResponse | HttpException> {
+    const entity = await this._buildQuery(user, uuid).getOne();
 
     if (!entity) {
-      throw new HttpException(notFoundMsg || 'Entity not found', HttpStatus.NOT_FOUND)
+      throw new HttpException(
+        notFoundMsg || 'Entity not found',
+        HttpStatus.NOT_FOUND,
+      );
     }
 
     return ApiResponseHelper.entity(entity);
@@ -38,21 +45,38 @@ export abstract class CrudService<Entity extends ObjectLiteral> {
     return ApiResponseHelper.list(result);
   }
 
-  async createEntity(entity: QueryDeepPartialEntity<Entity>): Promise<ApiActionResponse | HttpException> {
+  async createEntity(
+    entity: QueryDeepPartialEntity<Entity>,
+  ): Promise<ApiActionResponse | HttpException> {
     try {
       const result = await this.repository.insert(entity);
-      return ApiResponseHelper.successAction('Entity successfully created', result);
+      return ApiResponseHelper.successAction(
+        'Entity successfully created',
+        result,
+      );
     } catch {
-      throw new HttpException("An error occurred while creating entity", HttpStatus.BAD_REQUEST)
+      throw new HttpException(
+        'An error occurred while creating entity',
+        HttpStatus.BAD_REQUEST,
+      );
     }
   }
 
-  async updateEntity(entity: QueryDeepPartialEntity<Entity>, entityUUID: string): Promise<ApiActionResponse | HttpException> {
+  async updateEntity(
+    entity: QueryDeepPartialEntity<Entity>,
+    entityUUID: string,
+  ): Promise<ApiActionResponse | HttpException> {
     try {
       const result = await this.repository.update(entityUUID, entity);
-      return ApiResponseHelper.successAction('Entity successfully updated', result);
+      return ApiResponseHelper.successAction(
+        'Entity successfully updated',
+        result,
+      );
     } catch {
-      throw new HttpException("An error occurred while updating entity", HttpStatus.BAD_REQUEST)
+      throw new HttpException(
+        'An error occurred while updating entity',
+        HttpStatus.BAD_REQUEST,
+      );
     }
   }
 
@@ -63,20 +87,29 @@ export abstract class CrudService<Entity extends ObjectLiteral> {
     completedText: string,
     progressingText: string,
   ): Promise<ApiActionResponse | HttpException> {
-    const entity = await this.repository.createQueryBuilder(this.entityAlias)
+    const entity = await this.repository
+      .createQueryBuilder(this.entityAlias)
       .where(`${this.entityAlias}.id = :uuid`, { uuid })
-      .andWhere(`${this.entityAlias}.isActive = :isActive`, { isActive: !status.isActive })
+      .andWhere(`${this.entityAlias}.isActive = :isActive`, {
+        isActive: !status.isActive,
+      })
       .getOne();
 
     if (!entity) {
-      throw new HttpException("Invalid request", HttpStatus.BAD_REQUEST)
+      throw new HttpException('Invalid request', HttpStatus.BAD_REQUEST);
     }
 
     try {
       const result = await this.repository.update(uuid, status);
-      return ApiResponseHelper.successAction(`${entityName} successfully ${completedText}`, result);
+      return ApiResponseHelper.successAction(
+        `${entityName} successfully ${completedText}`,
+        result,
+      );
     } catch {
-      throw new HttpException(`An error occurred while ${progressingText} ${entityName.toLowerCase()}`, HttpStatus.BAD_REQUEST)
+      throw new HttpException(
+        `An error occurred while ${progressingText} ${entityName.toLowerCase()}`,
+        HttpStatus.BAD_REQUEST,
+      );
     }
   }
 }

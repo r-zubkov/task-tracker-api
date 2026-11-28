@@ -9,35 +9,24 @@ export class TaskFlowService {
         return [
           TaskStatusType.inWork,
           TaskStatusType.rejected,
-          TaskStatusType.delayed
+          TaskStatusType.delayed,
         ];
       }
 
       case 'in_work': {
-        return [
-          TaskStatusType.completed,
-          TaskStatusType.delayed
-        ];
+        return [TaskStatusType.completed, TaskStatusType.delayed];
       }
 
       case 'completed': {
-        return [
-          TaskStatusType.returned,
-        ];
+        return [TaskStatusType.returned];
       }
 
       case 'delayed': {
-        return [
-          TaskStatusType.inWork,
-          TaskStatusType.rejected
-        ];
+        return [TaskStatusType.inWork, TaskStatusType.rejected];
       }
 
       case 'returned': {
-        return [
-          TaskStatusType.inWork,
-          TaskStatusType.rejected
-        ];
+        return [TaskStatusType.inWork, TaskStatusType.rejected];
       }
 
       case 'rejected': {
@@ -45,9 +34,12 @@ export class TaskFlowService {
       }
     }
     return [];
-  }
+  };
 
-  isAvailableNextStatus(currentTaskStatus: string, newTaskStatus: string): boolean {
-    return this.getNextTaskStatus(currentTaskStatus).includes(newTaskStatus)
+  isAvailableNextStatus(
+    currentTaskStatus: string,
+    newTaskStatus: string,
+  ): boolean {
+    return this.getNextTaskStatus(currentTaskStatus).includes(newTaskStatus);
   }
 }

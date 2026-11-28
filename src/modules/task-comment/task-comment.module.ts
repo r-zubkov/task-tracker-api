@@ -8,6 +8,6 @@ import { TaskCommentSubscriber } from './task-comment.subscriber';
 @Module({
   imports: [TypeOrmModule.forFeature([TaskComment])],
   providers: [TaskCommentService, TaskCommentSubscriber],
-  controllers: [TaskCommentController]
+  controllers: [TaskCommentController],
 })
 export class TaskCommentModule {}

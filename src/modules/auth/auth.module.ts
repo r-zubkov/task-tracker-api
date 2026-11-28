@@ -19,17 +19,21 @@ import { UserModule } from '../user/user.module';
       imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => {
-        const configuredExpiry = configService.getOrThrow<string>('AUTH_EXPIRESIN').trim();
+        const configuredExpiry = configService
+          .getOrThrow<string>('AUTH_EXPIRESIN')
+          .trim();
 
         return {
           secret: configService.getOrThrow<string>('AUTH_SECRETKEY'),
-          signOptions: { expiresIn: Math.floor(Number(configuredExpiry || NaN)) },
+          signOptions: {
+            expiresIn: Math.floor(Number(configuredExpiry || NaN)),
+          },
         };
       },
     }),
   ],
   controllers: [AuthController],
   providers: [AuthService, JwtStrategy],
-  exports: [UserModule, PassportModule, JwtModule]
+  exports: [UserModule, PassportModule, JwtModule],
 })
 export class AuthModule {}

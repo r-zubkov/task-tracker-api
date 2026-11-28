@@ -11,6 +11,6 @@ import { Project } from '../project/project.entity';
 @Module({
   imports: [TypeOrmModule.forFeature([Task, Project])],
   providers: [TaskService, TaskSubscriber, TaskFlowService, ProjectService],
-  controllers: [TaskController]
+  controllers: [TaskController],
 })
 export class TaskModule {}

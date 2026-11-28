@@ -1,4 +1,10 @@
-import { DataSource, EntitySubscriberInterface, EventSubscriber, InsertEvent, UpdateEvent } from 'typeorm';
+import {
+  DataSource,
+  EntitySubscriberInterface,
+  EventSubscriber,
+  InsertEvent,
+  UpdateEvent,
+} from 'typeorm';
 import { DateHelper } from '../../shared/helpers/date.helper';
 import { TaskComment } from './task-comment.entity';
 

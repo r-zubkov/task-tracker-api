@@ -1,4 +1,11 @@
-import { Column, CreateDateColumn, Entity, OneToMany, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  OneToMany,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
+} from 'typeorm';
 import { Project } from '../project/project.entity';
 import { Task } from '../task/task.entity';
 import { TaskComment } from '../task-comment/task-comment.entity';
@@ -8,44 +15,46 @@ import { Exclude } from 'class-transformer';
 
 export enum UserRole {
   user = 'user',
-  admin = 'admin'
+  admin = 'admin',
 }
 
 @Entity()
 export class User {
-
   @PrimaryGeneratedColumn('uuid')
   declare id: string;
 
-  @Column({name: 'is_active', default: true })
+  @Column({ name: 'is_active', default: true })
   declare isActive: boolean;
 
-  @Column({length: 32, unique: true, nullable: false})
+  @Column({ length: 32, unique: true, nullable: false })
   declare email: string;
 
-  @Column({length: 100, nullable: false})
+  @Column({ length: 100, nullable: false })
   @Exclude()
   declare password: string;
 
-  @Column('enum', {enum: [UserRole.user, UserRole.admin], default: UserRole.user})
+  @Column('enum', {
+    enum: [UserRole.user, UserRole.admin],
+    default: UserRole.user,
+  })
   declare role: UserRole;
 
-  @Column({name: 'first_name', length: 30, nullable: false})
+  @Column({ name: 'first_name', length: 30, nullable: false })
   declare firstName: string;
 
-  @Column('varchar', {name: 'middle_name', length: 30, nullable: true})
+  @Column('varchar', { name: 'middle_name', length: 30, nullable: true })
   declare middleName: string | null;
 
-  @Column({name: 'last_name', length: 30, nullable: false})
+  @Column({ name: 'last_name', length: 30, nullable: false })
   declare lastName: string;
 
-  @Column('date', {name: 'birth_date', nullable: true})
+  @Column('date', { name: 'birth_date', nullable: true })
   declare birthDate: Date | null;
 
-  @Column('varchar', {length: 15, nullable: true})
+  @Column('varchar', { length: 15, nullable: true })
   declare number: string | null;
 
-  @Column('varchar', {length: 500, nullable: true})
+  @Column('varchar', { length: 500, nullable: true })
   declare description: string | null;
 
   @CreateDateColumn()
@@ -54,25 +63,28 @@ export class User {
   @UpdateDateColumn()
   declare updated: Date;
 
-  @OneToMany(() => Project, projectOwner => projectOwner.owner)
+  @OneToMany(() => Project, (projectOwner) => projectOwner.owner)
   declare projectOwner: Project[];
 
-  @OneToMany(() => ProjectParticipant, projectParticipant => projectParticipant.user)
+  @OneToMany(
+    () => ProjectParticipant,
+    (projectParticipant) => projectParticipant.user,
+  )
   declare projectParticipants: ProjectParticipant[];
 
-  @OneToMany(() => Task, taskAuthor => taskAuthor.author)
+  @OneToMany(() => Task, (taskAuthor) => taskAuthor.author)
   declare taskAuthor: Task[];
 
-  @OneToMany(() => TaskTime, taskTime => taskTime.author)
+  @OneToMany(() => TaskTime, (taskTime) => taskTime.author)
   declare taskAuthorTrackedTime: TaskTime[];
 
-  @OneToMany(() => Task, taskExecutor => taskExecutor.author)
+  @OneToMany(() => Task, (taskExecutor) => taskExecutor.author)
   declare taskExecutor: Task[];
 
-  @OneToMany(() => Task, taskChecker => taskChecker.author)
+  @OneToMany(() => Task, (taskChecker) => taskChecker.author)
   declare taskChecker: Task[];
 
-  @OneToMany(() => TaskComment, commentAuthor => commentAuthor.author)
+  @OneToMany(() => TaskComment, (commentAuthor) => commentAuthor.author)
   declare commentAuthor: TaskComment[];
 
   get isAdmin(): boolean {

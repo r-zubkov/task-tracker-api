@@ -11,6 +11,6 @@ import { ProjectParticipant } from './project-participant.entity';
 @Module({
   imports: [TypeOrmModule.forFeature([ProjectParticipant, Project, User])],
   controllers: [ParticipantController],
-  providers: [ParticipantService, ProjectService, UserService]
+  providers: [ParticipantService, ProjectService, UserService],
 })
 export class ParticipantModule {}

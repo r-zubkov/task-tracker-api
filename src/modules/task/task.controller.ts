@@ -21,7 +21,6 @@ import { ProjectInterceptor } from '../../core/interceptors/project.interceptor'
 @UseGuards(JwtAuthGuard)
 @UseInterceptors(ProjectInterceptor)
 export class TaskController {
-
   constructor(private readonly taskService: TaskService) {}
 
   @Get()
@@ -51,7 +50,7 @@ export class TaskController {
   @Put(':uuid')
   update(
     @Body(new ValidationPipe()) task: UpdateTaskDto,
-    @Param('uuid', ParseUUIDPipe) uuid: string
+    @Param('uuid', ParseUUIDPipe) uuid: string,
   ) {
     return this.taskService.update(task, uuid);
   }
@@ -59,7 +58,7 @@ export class TaskController {
   @Post(':uuid/update-status')
   updateStatus(
     @Body(new ValidationPipe()) status: UpdateTaskStatusDto,
-    @Param('uuid', ParseUUIDPipe) uuid: string
+    @Param('uuid', ParseUUIDPipe) uuid: string,
   ) {
     return this.taskService.updateStatus(status, uuid);
   }

@@ -14,17 +14,16 @@ import { ProjectParticipant } from '../participant/project-participant.entity';
 
 @Entity()
 export class Project {
-
   @PrimaryGeneratedColumn('uuid')
   declare id: string;
 
-  @Column({name: 'is_active', default: true })
+  @Column({ name: 'is_active', default: true })
   declare isActive: boolean;
 
-  @Column({length: 50, nullable: false})
+  @Column({ length: 50, nullable: false })
   declare name: string;
 
-  @Column('varchar', {length: 500, nullable: true})
+  @Column('varchar', { length: 500, nullable: true })
   declare description: string | null;
 
   @CreateDateColumn()
@@ -33,13 +32,16 @@ export class Project {
   @UpdateDateColumn()
   declare updated: Date;
 
-  @ManyToOne(() => User, user => user.projectOwner, {nullable: false})
+  @ManyToOne(() => User, (user) => user.projectOwner, { nullable: false })
   @JoinColumn({ name: 'owner_id' })
   declare owner: User;
 
-  @OneToMany(() => ProjectParticipant, projectParticipant => projectParticipant.user)
+  @OneToMany(
+    () => ProjectParticipant,
+    (projectParticipant) => projectParticipant.user,
+  )
   declare projectParticipants: ProjectParticipant[];
 
-  @OneToMany(() => Task, task => task.project, {nullable: false})
+  @OneToMany(() => Task, (task) => task.project, { nullable: false })
   declare tasks: Task[];
 }

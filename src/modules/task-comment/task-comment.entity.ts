@@ -4,25 +4,24 @@ import { Task } from '../task/task.entity';
 
 @Entity()
 export class TaskComment {
-
   @PrimaryGeneratedColumn('uuid')
   declare id: string;
 
-  @Column({length: 1000, nullable: false})
+  @Column({ length: 1000, nullable: false })
   declare text: string;
 
-  @Column('varchar', {name: 'change_reason', length: 150, nullable: true})
+  @Column('varchar', { name: 'change_reason', length: 150, nullable: true })
   declare changeReason: string | null;
 
-  @Column('datetime', {name: 'updated_at', nullable: true})
+  @Column('datetime', { name: 'updated_at', nullable: true })
   declare updatedAt: string | null;
 
-  @Column('datetime', {name: 'created_at', nullable: false})
+  @Column('datetime', { name: 'created_at', nullable: false })
   declare createdAt: string;
 
-  @ManyToOne(() => User, user => user.taskAuthor, {nullable: false})
+  @ManyToOne(() => User, (user) => user.taskAuthor, { nullable: false })
   declare author: User;
 
-  @ManyToOne(() => Task, task => task.taskComments, {nullable: false})
+  @ManyToOne(() => Task, (task) => task.taskComments, { nullable: false })
   declare task: Task;
 }

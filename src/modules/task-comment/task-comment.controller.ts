@@ -1,4 +1,14 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, UseGuards, ValidationPipe } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  UseGuards,
+  ValidationPipe,
+} from '@nestjs/common';
 import { TaskCommentService } from './task-comment.service';
 import { CreateTaskCommentDto } from './dto/create-task-comment.dto';
 import { UpdateTaskCommentDto } from './dto/update-task-comment.dto';
@@ -7,7 +17,6 @@ import { JwtAuthGuard } from '../../core/guards/jwt-auth.guard';
 @Controller('task-comment')
 @UseGuards(JwtAuthGuard)
 export class TaskCommentController {
-
   constructor(private readonly taskCommentService: TaskCommentService) {}
 
   @Get(':uuid')
@@ -28,7 +37,7 @@ export class TaskCommentController {
   @Put(':uuid')
   update(
     @Body(new ValidationPipe()) taskComment: UpdateTaskCommentDto,
-    @Param('uuid', ParseUUIDPipe) uuid: string
+    @Param('uuid', ParseUUIDPipe) uuid: string,
   ) {
     return this.taskCommentService.update(taskComment, uuid);
   }

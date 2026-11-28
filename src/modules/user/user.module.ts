@@ -12,7 +12,7 @@ import { AuthModule } from '../auth/auth.module';
 @Module({
   imports: [
     forwardRef(() => AuthModule),
-    TypeOrmModule.forFeature([User, Task])
+    TypeOrmModule.forFeature([User, Task]),
   ],
   providers: [UserService, UserSubscriber, TaskService, TaskFlowService],
   controllers: [UserController],

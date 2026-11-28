@@ -18,7 +18,7 @@ import { ProjectParticipant } from './modules/participant/project-participant.en
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
-      envFilePath: ['src/env/.database.env', 'src/env/.auth.env']
+      envFilePath: ['src/env/.database.env', 'src/env/.auth.env'],
     }),
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
@@ -38,17 +38,17 @@ import { ProjectParticipant } from './modules/participant/project-participant.en
           ProjectParticipant,
           Task,
           TaskComment,
-          TaskTime
+          TaskTime,
         ],
         synchronize: true,
-      })
+      }),
     }),
     AuthModule,
     ProjectModule,
     ParticipantModule,
     TaskModule,
     TaskCommentModule,
-    TaskTimeModule
-  ]
+    TaskTimeModule,
+  ],
 })
 export class AppModule {}

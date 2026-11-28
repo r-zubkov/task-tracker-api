@@ -25,7 +25,7 @@ import type { AuthenticatedRequest } from '../../core/interfaces/request.interfa
 export class UserController {
   constructor(
     private readonly userService: UserService,
-    private readonly taskService: TaskService
+    private readonly taskService: TaskService,
   ) {}
 
   @Get()
@@ -35,7 +35,10 @@ export class UserController {
   }
 
   @Get(':uuid')
-  get(@Req() request: AuthenticatedRequest, @Param('uuid', ParseUUIDPipe) uuid: string) {
+  get(
+    @Req() request: AuthenticatedRequest,
+    @Param('uuid', ParseUUIDPipe) uuid: string,
+  ) {
     return this.userService.get(request.user, uuid);
   }
 
@@ -48,7 +51,7 @@ export class UserController {
   @ProfileUpdate()
   update(
     @Body(new ValidationPipe()) user: UpdateUserDto,
-    @Param('userUUID', ParseUUIDPipe) uuid: string
+    @Param('userUUID', ParseUUIDPipe) uuid: string,
   ) {
     return this.userService.update(user, uuid);
   }
