@@ -1,5 +1,5 @@
 import { InsertResult, UpdateResult } from 'typeorm';
-import { classToPlain } from 'class-transformer';
+import { instanceToPlain } from 'class-transformer';
 
 export interface ApiActionResponse {
   success: boolean;
@@ -33,7 +33,7 @@ export class ApiResponseHelper {
     }
 
     if (entity) {
-      response = {...response, entity: classToPlain(entity.generatedMaps[0])}
+      response = {...response, entity: instanceToPlain(entity.generatedMaps[0])}
     }
     if (additionalFields) {
       response = {...response, ...additionalFields}
@@ -45,14 +45,14 @@ export class ApiResponseHelper {
   static entity(entityData: any): ApiEntityResponse<any> {
     return {
       success: true,
-      entity: classToPlain(entityData)
+      entity: instanceToPlain(entityData)
     }
   }
 
   static list(listData: any[]): ApiListResponse<any> {
     return {
       success: true,
-      entityList: listData.map(entity => classToPlain(entity))
+      entityList: listData.map(entity => instanceToPlain(entity))
     }
   }
 }

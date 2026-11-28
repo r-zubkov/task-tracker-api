@@ -30,6 +30,9 @@
 
 ## Installation
 
+Use Node.js 24 to match the Docker image. NestJS 11 requires Node.js 20 or
+later at runtime, and the CLI tooling requires Node.js 20.11.1+ on the 20.x line.
+
 ```bash
 $ npm install
 ```
