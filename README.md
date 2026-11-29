@@ -1,79 +1,70 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo_text.svg" width="320" alt="Nest Logo" /></a>
-</p>
+# Task Tracker API
 
-[travis-image]: https://api.travis-ci.org/nestjs/nest.svg?branch=master
-[travis-url]: https://travis-ci.org/nestjs/nest
-[linux-image]: https://img.shields.io/travis/nestjs/nest/master.svg?label=linux
-[linux-url]: https://travis-ci.org/nestjs/nest
-  
-  <p align="center">A progressive <a href="http://nodejs.org" target="blank">Node.js</a> framework for building efficient and scalable server-side applications, heavily inspired by <a href="https://angular.io" target="blank">Angular</a>.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore"><img src="https://img.shields.io/npm/dm/@nestjs/core.svg" alt="NPM Downloads" /></a>
-<a href="https://travis-ci.org/nestjs/nest"><img src="https://api.travis-ci.org/nestjs/nest.svg?branch=master" alt="Travis" /></a>
-<a href="https://travis-ci.org/nestjs/nest"><img src="https://img.shields.io/travis/nestjs/nest/master.svg?label=linux" alt="Linux" /></a>
-<a href="https://coveralls.io/github/nestjs/nest?branch=master"><img src="https://coveralls.io/repos/github/nestjs/nest/badge.svg?branch=master#5" alt="Coverage" /></a>
-<a href="https://gitter.im/nestjs/nestjs?utm_source=badge&utm_medium=badge&utm_campaign=pr-badge&utm_content=body_badge"><img src="https://badges.gitter.im/nestjs/nestjs.svg" alt="Gitter" /></a>
-<a href="https://opencollective.com/nest#backer"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec"><img src="https://img.shields.io/badge/Donate-PayPal-dc3d53.svg"/></a>
-  <a href="https://twitter.com/nestframework"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+REST API for projects, project membership, tasks, comments, and time tracking.
+Built with NestJS, TypeORM, and MySQL.
 
-## Description
+## Local setup
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+Use Node.js 24.15 or a later 24.x release and create an empty MySQL database.
+Set the `DATABASE_*` and `AUTH_*` environment variables, or configure these files.
 
-## Installation
+- Copy `src/env/database.env.example` to `src/env/database.env` and enter the MySQL connection settings.
+- Copy `src/env/auth.env.example` to `src/env/auth.env`. Set `AUTH_SECRETKEY` to a random secret and `AUTH_EXPIRESIN` to the JWT lifetime in seconds.
 
-Use Node.js 24.15 or later on the 24.x line to build and test the project and
-match the Docker image. NestJS 12 ships ESM packages that this CommonJS app loads
-through Node.js `require(esm)`. See the [NestJS 12 migration guide](https://docs.nestjs.com/migration-guide).
+Run from the repository root.
 
 ```bash
-$ npm install
+npm ci
+npm run typeorm -- migration:run
+npm run start:dev
 ```
 
-## Running the app
+The API listens on `http://localhost:3000`.
+
+## Database migrations
+
+### Adopt the baseline on an existing database
+
+Back up the database and test on a restored copy. Use the revision that contains
+only the baseline migration and check the schema and migration history.
 
 ```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+npm run typeorm -- schema:log
+npm run typeorm -- migration:show
 ```
 
-## Test
+If there are no schema changes and `Baseline1795985097214` is the only pending
+migration, register it while preserving the existing tables and data.
 
 ```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+npm run typeorm -- migration:run --fake
 ```
 
-## Support
+### Create and apply later migrations
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+After changing entities, generate a migration against an up-to-date development
+database and review the generated SQL before applying it.
 
-## Stay in touch
+```bash
+npm run typeorm -- migration:generate src/database/migrations/DescribeChange
+npm run typeorm -- migration:run
+```
 
-- Author - [Kamil Myśliwiec](https://kamilmysliwiec.com)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+The baseline rollback drops all six application tables and their data. Test it on
+a disposable database with `npm run typeorm -- migration:revert --transaction none`.
+MySQL commits DDL implicitly. After a failed baseline on a new database, recreate
+the empty database before retrying.
 
-## License
+## Run the production build
 
-  Nest is [MIT licensed](LICENSE).
+```bash
+npm run build
+node node_modules/typeorm/cli.js migration:run -d dist/database/data-source.js
+npm run start:prod
+```
+
+## Tests
+
+```bash
+npm run test:e2e
+```
