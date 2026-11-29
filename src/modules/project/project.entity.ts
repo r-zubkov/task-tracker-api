@@ -38,7 +38,7 @@ export class Project {
 
   @OneToMany(
     () => ProjectParticipant,
-    (projectParticipant) => projectParticipant.user,
+    (projectParticipant) => projectParticipant.project,
   )
   declare projectParticipants: ProjectParticipant[];
 

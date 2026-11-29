@@ -40,17 +40,19 @@ export class ProjectService
       query.where(`${this.entityAlias}.id = :id`, { id: uuid });
     }
 
-    // for non-admin, return only the active project, and the project where the user is a participant
     if (!user.isAdmin) {
       query
-        .leftJoin(
+        .innerJoin(
           `${this.entityAlias}.projectParticipants`,
           'projectParticipant',
         )
+        .innerJoin('projectParticipant.user', 'participantUser')
         .andWhere(`${this.entityAlias}.isActive = :isActive`, {
           isActive: true,
         })
-        .andWhere(`projectParticipant.userId = :userId`, { userId: user.id });
+        .andWhere('projectParticipant.userId = :userId', { userId: user.id })
+        .andWhere('projectParticipant.isActive = :isActive')
+        .andWhere('participantUser.isActive = :isActive');
     }
 
     return query.leftJoinAndSelect(`${this.entityAlias}.owner`, 'owner');
