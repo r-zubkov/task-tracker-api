@@ -3,11 +3,20 @@ import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
-import type { FindOneOptions, Repository, UpdateResult } from 'typeorm';
+import { DataSource } from 'typeorm';
+import type {
+  FindOneOptions,
+  InsertResult,
+  Repository,
+  UpdateResult,
+} from 'typeorm';
 import { JwtAuthGuard } from '../src/core/guards/jwt-auth.guard';
 import type { AuthenticatedRequest } from '../src/core/interfaces/request.interface';
+import { ProjectParticipant } from '../src/modules/participant/project-participant.entity';
 import { Project } from '../src/modules/project/project.entity';
 import { ProjectService } from '../src/modules/project/project.service';
+import { TaskComment } from '../src/modules/task-comment/task-comment.entity';
+import { TaskTime } from '../src/modules/task-time/task-time.entity';
 import { TaskController } from '../src/modules/task/task.controller';
 import {
   PriorityType,
@@ -18,9 +27,34 @@ import { TaskFlowService } from '../src/modules/task/task-flow.service';
 import { TaskService } from '../src/modules/task/task.service';
 import { User, UserRole } from '../src/modules/user/user.entity';
 
+class TaskTestDataSource extends DataSource {
+  public override buildMetadatas(): Promise<void> {
+    return super.buildMetadatas();
+  }
+}
+
+const { DatabaseSync } = jest.requireActual<{
+  DatabaseSync: new (path: string) => {
+    exec(sql: string): void;
+    prepare(sql: string): {
+      run(...values: (number | string)[]): void;
+      all(...values: unknown[]): object[];
+    };
+    close(): void;
+  };
+}>('node:sqlite');
+
 describe('Project task routes (e2e)', () => {
   let app: INestApplication;
   let currentUser: User;
+  const db = new DatabaseSync(':memory:');
+  const dataSource = new TaskTestDataSource({
+    type: 'mysql',
+    database: 'main',
+    entities: [Project, ProjectParticipant, User, Task, TaskComment, TaskTime],
+  });
+  const queryRunner = dataSource.createQueryRunner();
+  const query = jest.spyOn(queryRunner, 'query');
   const newUser = () =>
     Object.assign(new User(), { id: randomUUID(), role: UserRole.user });
   const owner = newUser();
@@ -28,6 +62,9 @@ describe('Project task routes (e2e)', () => {
   const executor = newUser();
   const checker = newUser();
   const member = newUser();
+  const removedMember = newUser();
+  const suspendedMember = newUser();
+  const otherProjectMember = newUser();
   const project = Object.assign(new Project(), { id: randomUUID(), owner });
   const task = Object.assign(new Task(), {
     id: randomUUID(),
@@ -48,9 +85,13 @@ describe('Project task routes (e2e)', () => {
   const taskUrl = `${tasksUrl}/${task.id}`;
   const taskScope = { id: task.id, project: { id: project.id } };
   const repository = {
+    manager: dataSource.manager,
     find: jest.fn(),
     findOne: jest.fn<Promise<Task | null>, [FindOneOptions<Task>]>(),
-    insert: jest.fn(),
+    insert: jest.fn<
+      Promise<InsertResult>,
+      Parameters<Repository<Task>['insert']>
+    >(),
     update: jest.fn<
       Promise<UpdateResult>,
       Parameters<Repository<Task>['update']>
@@ -58,6 +99,63 @@ describe('Project task routes (e2e)', () => {
   };
 
   beforeAll(async () => {
+    db.exec(`
+      CREATE TABLE user (id TEXT PRIMARY KEY, is_active INTEGER);
+      CREATE TABLE project_participant (
+        project_id TEXT, user_id TEXT, is_active INTEGER,
+        PRIMARY KEY (project_id, user_id)
+      );
+    `);
+    const insertUser = db.prepare('INSERT INTO user VALUES (?, ?)');
+    const insertParticipant = db.prepare(
+      'INSERT INTO project_participant VALUES (?, ?, ?)',
+    );
+    for (const user of [executor, checker, removedMember, otherProjectMember]) {
+      insertUser.run(user.id, 1);
+    }
+    insertUser.run(suspendedMember.id, 0);
+    for (const user of [executor, checker, suspendedMember]) {
+      insertParticipant.run(project.id, user.id, 1);
+    }
+    insertParticipant.run(project.id, removedMember.id, 0);
+    const otherProjectId = randomUUID();
+    insertParticipant.run(otherProjectId, otherProjectMember.id, 1);
+    insertParticipant.run(otherProjectId, removedMember.id, 1);
+
+    await dataSource.buildMetadatas();
+    jest.spyOn(dataSource, 'createQueryRunner').mockReturnValue(queryRunner);
+    jest.spyOn(queryRunner, 'release').mockResolvedValue(undefined);
+    query.mockImplementation((sql, parameters = []) => {
+      if (['START TRANSACTION', 'COMMIT', 'ROLLBACK'].includes(sql)) {
+        db.exec(sql === 'START TRANSACTION' ? 'BEGIN' : sql);
+        return Promise.resolve();
+      }
+      // SQLite runs the lookup. Verify the MySQL lock clause before removing it.
+      const lockClause = / (FOR SHARE|LOCK IN SHARE MODE)$/;
+      expect(sql).toMatch(lockClause);
+      const values = parameters.map((value: unknown) =>
+        typeof value === 'boolean' ? Number(value) : value,
+      );
+      const rows = db.prepare(sql.replace(lockClause, '')).all(...values);
+      return Promise.resolve({ raw: rows, records: rows });
+    });
+    jest
+      .spyOn(queryRunner.manager, 'insert')
+      .mockImplementation(
+        (_entity: unknown, ...args: Parameters<Repository<Task>['insert']>) => {
+          expect(queryRunner.isTransactionActive).toBe(true);
+          return repository.insert(...args);
+        },
+      );
+    jest
+      .spyOn(queryRunner.manager, 'update')
+      .mockImplementation(
+        (_entity: unknown, ...args: Parameters<Repository<Task>['update']>) => {
+          expect(queryRunner.isTransactionActive).toBe(true);
+          return repository.update(...args);
+        },
+      );
+
     const moduleFixture = await Test.createTestingModule({
       controllers: [TaskController],
       providers: [
@@ -87,11 +185,15 @@ describe('Project task routes (e2e)', () => {
   });
 
   beforeEach(() => {
-    jest.resetAllMocks();
+    jest.clearAllMocks();
     currentUser = member;
     repository.find.mockResolvedValue([task]);
     repository.findOne.mockResolvedValue(task);
-    repository.insert.mockResolvedValue({ identifiers: [{ id: task.id }] });
+    repository.insert.mockResolvedValue({
+      identifiers: [{ id: task.id }],
+      generatedMaps: [],
+      raw: [],
+    });
     repository.update.mockResolvedValue({
       affected: 1,
       generatedMaps: [],
@@ -101,6 +203,7 @@ describe('Project task routes (e2e)', () => {
 
   afterAll(async () => {
     await app?.close();
+    db.close();
   });
 
   it('passes the verified project to list and detail queries', async () => {
@@ -136,14 +239,59 @@ describe('Project task routes (e2e)', () => {
 
   it('creates tasks for the project owner using the verified project and authenticated author', async () => {
     currentUser = owner;
-    await request(app.getHttpServer()).post(tasksUrl).send(changes).expect(201);
+    await request(app.getHttpServer())
+      .post(tasksUrl)
+      .send({ ...changes, author: member.id, project: randomUUID() })
+      .expect(201);
 
     expect(repository.insert).toHaveBeenCalledWith(
       expect.objectContaining({
         project: { id: project.id },
         author: { id: owner.id },
+        executor: { id: executor.id },
+        checker: { id: checker.id },
       }),
     );
+    expect(query).toHaveBeenLastCalledWith('COMMIT');
+  });
+
+  it('accepts the same active member as executor and checker', async () => {
+    currentUser = owner;
+    await request(app.getHttpServer())
+      .post(tasksUrl)
+      .send({ ...changes, checker: executor.id.toUpperCase() })
+      .expect(201);
+
+    expect(repository.insert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        executor: { id: executor.id },
+        checker: { id: executor.id },
+      }),
+    );
+  });
+
+  it.each([
+    ['executor from another project', { executor: otherProjectMember.id }],
+    ['removed checker', { checker: removedMember.id }],
+    ['checker with a suspended account', { checker: suspendedMember.id }],
+    ['unknown executor', { executor: randomUUID() }],
+  ])('rejects a task with an invalid assignment: %s', async (_, assignment) => {
+    currentUser = owner;
+    const server = request(app.getHttpServer());
+
+    await server
+      .post(tasksUrl)
+      .send({ ...changes, ...assignment })
+      .expect(400);
+    expect(repository.insert).not.toHaveBeenCalled();
+    expect(query).toHaveBeenLastCalledWith('ROLLBACK');
+
+    await server
+      .put(taskUrl)
+      .send({ ...changes, ...assignment })
+      .expect(400);
+    expect(repository.update).not.toHaveBeenCalled();
+    expect(query).toHaveBeenLastCalledWith('ROLLBACK');
   });
 
   it('lets the task author edit fields within the project', async () => {

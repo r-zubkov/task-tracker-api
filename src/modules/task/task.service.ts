@@ -1,18 +1,23 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { InsertResult, Repository, UpdateResult } from 'typeorm';
+import { EntityManager, InsertResult, Repository, UpdateResult } from 'typeorm';
 import { Task, TaskStatusType } from './task.entity';
 import { DateHelper } from '../../shared/helpers/date.helper';
 import { CreateTaskDto } from './dto/create-task.dto';
 import { UpdateTaskDto } from './dto/update-task.dto';
 import { UpdateTaskStatusDto } from './dto/update-task-status.dto';
 import { TaskFlowService } from './task-flow.service';
+import { ProjectParticipant } from '../participant/project-participant.entity';
 import { Project } from '../project/project.entity';
 import { User } from '../user/user.entity';
+
+const inactiveAssigneesMessage =
+  'Executor and checker must be active members of this project';
 
 @Injectable()
 export class TaskService {
@@ -39,6 +44,31 @@ export class TaskService {
 
   private canManageTasks(project: Project, user: User): boolean {
     return user.isAdmin || project.owner.id === user.id;
+  }
+
+  private async areAssigneesActive(
+    manager: EntityManager,
+    projectId: string,
+    { executor, checker }: Record<'executor' | 'checker', Pick<User, 'id'>>,
+  ): Promise<boolean> {
+    const userIds = [...new Set([executor.id, checker.id])];
+    const participants = await manager
+      .createQueryBuilder(ProjectParticipant, 'participant')
+      .select('participant.userId')
+      .innerJoin('participant.user', 'assignee')
+      .where('participant.projectId = :projectId', { projectId })
+      .andWhere('participant.userId IN (:...userIds)', { userIds })
+      .andWhere(
+        'participant.isActive = :active AND assignee.isActive = :active',
+        {
+          active: true,
+        },
+      )
+      // Keep membership and account status stable until the task write commits.
+      .setLock('pessimistic_read')
+      .getRawMany();
+
+    return participants.length === userIds.length;
   }
 
   async get(projectId: string, uuid: string): Promise<Task> {
@@ -94,12 +124,26 @@ export class TaskService {
     }
 
     const { executor, checker, ...fields } = task;
-    return this.taskRepository.insert({
-      ...fields,
-      project: { id: project.id },
-      author: { id: user.id },
-      executor: { id: executor },
-      checker: { id: checker },
+    const assignments = {
+      executor: { id: executor.toLowerCase() },
+      checker: { id: checker.toLowerCase() },
+    };
+    return this.taskRepository.manager.transaction(async (manager) => {
+      const canAssign = await this.areAssigneesActive(
+        manager,
+        project.id,
+        assignments,
+      );
+      if (!canAssign) {
+        throw new BadRequestException(inactiveAssigneesMessage);
+      }
+
+      return manager.insert(Task, {
+        ...fields,
+        project: { id: project.id },
+        author: { id: user.id },
+        ...assignments,
+      });
     });
   }
 
@@ -115,14 +159,29 @@ export class TaskService {
     }
 
     const { executor, checker, ...fields } = changes;
-    return this.taskRepository.update(
-      { id: uuid, project: { id: project.id } },
-      {
-        ...fields,
-        executor: { id: executor },
-        checker: { id: checker },
-      },
-    );
+    const assignments = {
+      executor: { id: executor.toLowerCase() },
+      checker: { id: checker.toLowerCase() },
+    };
+    return this.taskRepository.manager.transaction(async (manager) => {
+      const canAssign = await this.areAssigneesActive(
+        manager,
+        project.id,
+        assignments,
+      );
+      if (!canAssign) {
+        throw new BadRequestException(inactiveAssigneesMessage);
+      }
+
+      return manager.update(
+        Task,
+        { id: uuid, project: { id: project.id } },
+        {
+          ...fields,
+          ...assignments,
+        },
+      );
+    });
   }
 
   async updateStatus(
