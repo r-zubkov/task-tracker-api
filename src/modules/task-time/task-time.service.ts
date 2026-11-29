@@ -1,45 +1,83 @@
-import { Injectable } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { InsertResult, Repository, UpdateResult } from 'typeorm';
 import { TaskTime } from './task-time.entity';
 import { CreateTaskTimeDto } from './dto/create-task-time.dto';
 import { UpdateTaskTimeDto } from './dto/update-task-time.dto';
+import { TaskService } from '../task/task.service';
 
 @Injectable()
 export class TaskTimeService {
   constructor(
     @InjectRepository(TaskTime)
-    private taskCommentRepository: Repository<TaskTime>,
+    private readonly taskTimeRepository: Repository<TaskTime>,
+    private readonly taskService: TaskService,
   ) {}
 
-  async get(uuid: string): Promise<TaskTime | null> {
-    return await this.taskCommentRepository.findOne({
+  async get(
+    projectId: string,
+    taskId: string,
+    uuid: string,
+  ): Promise<TaskTime> {
+    const entry = await this.taskTimeRepository.findOne({
       where: {
         id: uuid,
+        task: { id: taskId, project: { id: projectId } },
       },
       relations: ['author', 'task'],
     });
+    if (!entry) {
+      throw new NotFoundException('Time entry not found');
+    }
+    return entry;
   }
 
-  async getAll(): Promise<TaskTime[]> {
-    return await this.taskCommentRepository.find({
+  async getAll(projectId: string, taskId: string): Promise<TaskTime[]> {
+    await this.taskService.getProjectTask(projectId, taskId);
+    return this.taskTimeRepository.find({
+      where: { task: { id: taskId, project: { id: projectId } } },
       relations: ['author', 'task'],
     });
   }
 
-  async create(taskTime: CreateTaskTimeDto): Promise<InsertResult> {
-    const { task, author, ...fields } = taskTime;
-    return this.taskCommentRepository.insert({
-      ...fields,
-      task: { id: task },
-      author: { id: author },
+  async create(
+    projectId: string,
+    taskId: string,
+    authorId: string,
+    { date, timeSpent }: CreateTaskTimeDto,
+  ): Promise<InsertResult> {
+    const task = await this.taskService.getProjectTask(projectId, taskId);
+    return this.taskTimeRepository.insert({
+      date: date ?? new Date(),
+      timeSpent,
+      task: { id: task.id },
+      author: { id: authorId },
     });
   }
 
   async update(
-    taskTime: UpdateTaskTimeDto,
-    taskTimeUuid: string,
+    projectId: string,
+    taskId: string,
+    uuid: string,
+    authorId: string,
+    { date, timeSpent, changeReason }: UpdateTaskTimeDto,
   ): Promise<UpdateResult> {
-    return await this.taskCommentRepository.update(taskTimeUuid, taskTime);
+    const entry = await this.get(projectId, taskId, uuid);
+    if (entry.author.id !== authorId) {
+      throw new ForbiddenException('Only the author can edit this time entry');
+    }
+
+    const result = await this.taskTimeRepository.update(
+      { id: entry.id, task: { id: entry.task.id }, author: { id: authorId } },
+      { date: date ?? undefined, timeSpent, changeReason },
+    );
+    if (!result.affected) {
+      throw new NotFoundException('Time entry not found');
+    }
+    return result;
   }
 }

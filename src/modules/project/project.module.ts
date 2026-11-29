@@ -8,5 +8,6 @@ import { Project } from './project.entity';
   imports: [TypeOrmModule.forFeature([Project])],
   providers: [ProjectService],
   controllers: [ProjectController],
+  exports: [ProjectService],
 })
 export class ProjectModule {}

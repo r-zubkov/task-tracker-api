@@ -5,12 +5,12 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { Task } from './task.entity';
 import { TaskFlowService } from './task-flow.service';
 import { TaskSubscriber } from './tast.subscriber';
-import { ProjectService } from '../project/project.service';
-import { Project } from '../project/project.entity';
+import { ProjectModule } from '../project/project.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Task, Project])],
-  providers: [TaskService, TaskSubscriber, TaskFlowService, ProjectService],
+  imports: [TypeOrmModule.forFeature([Task]), ProjectModule],
+  providers: [TaskService, TaskSubscriber, TaskFlowService],
   controllers: [TaskController],
+  exports: [TaskService],
 })
 export class TaskModule {}

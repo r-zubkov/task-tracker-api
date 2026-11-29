@@ -1,4 +1,4 @@
-import { IsString, IsUUID, Length } from 'class-validator';
+import { IsString, Length } from 'class-validator';
 import { Expose } from 'class-transformer';
 
 export class CreateTaskCommentDto {
@@ -6,10 +6,4 @@ export class CreateTaskCommentDto {
   @Length(1, 1000)
   @Expose()
   declare readonly text: string;
-
-  @IsUUID()
-  declare readonly task: string;
-
-  @IsUUID()
-  declare readonly author: string;
 }

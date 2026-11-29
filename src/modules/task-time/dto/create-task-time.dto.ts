@@ -3,7 +3,6 @@ import {
   IsOptional,
   IsPositive,
   IsString,
-  IsUUID,
   Length,
   Max,
   Min,
@@ -23,10 +22,4 @@ export class CreateTaskTimeDto {
   @Max(4294967295)
   @Expose()
   declare readonly timeSpent: number;
-
-  @IsUUID()
-  declare readonly task: string;
-
-  @IsUUID()
-  declare readonly author: string;
 }

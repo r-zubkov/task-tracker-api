@@ -22,10 +22,10 @@ export class TaskService {
     private taskFlowService: TaskFlowService,
   ) {}
 
-  private async findTask(
+  async getProjectTask(
     projectId: string,
     uuid: string,
-    relations: string[],
+    relations: string[] = [],
   ): Promise<Task> {
     const task = await this.taskRepository.findOne({
       where: { id: uuid, project: { id: projectId } },
@@ -42,7 +42,7 @@ export class TaskService {
   }
 
   async get(projectId: string, uuid: string): Promise<Task> {
-    return this.findTask(projectId, uuid, [
+    return this.getProjectTask(projectId, uuid, [
       'project',
       'executor',
       'checker',
@@ -109,7 +109,7 @@ export class TaskService {
     user: User,
     uuid: string,
   ): Promise<UpdateResult> {
-    const task = await this.findTask(project.id, uuid, ['author']);
+    const task = await this.getProjectTask(project.id, uuid, ['author']);
     if (!this.canManageTasks(project, user) && task.author.id !== user.id) {
       throw new ForbiddenException('Cannot edit this task');
     }
@@ -133,7 +133,7 @@ export class TaskService {
   ): Promise<UpdateResult | false> {
     const assignee =
       newStatus === TaskStatusType.returned ? 'checker' : 'executor';
-    const task = await this.findTask(project.id, uuid, [assignee]);
+    const task = await this.getProjectTask(project.id, uuid, [assignee]);
     const canManage = this.canManageTasks(project, user);
     if (!canManage && task[assignee].id !== user.id) {
       throw new ForbiddenException('Cannot change this task status');

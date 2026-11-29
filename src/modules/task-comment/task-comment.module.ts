@@ -4,9 +4,11 @@ import { TaskCommentController } from './task-comment.controller';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { TaskComment } from './task-comment.entity';
 import { TaskCommentSubscriber } from './task-comment.subscriber';
+import { ProjectModule } from '../project/project.module';
+import { TaskModule } from '../task/task.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([TaskComment])],
+  imports: [TypeOrmModule.forFeature([TaskComment]), ProjectModule, TaskModule],
   providers: [TaskCommentService, TaskCommentSubscriber],
   controllers: [TaskCommentController],
 })

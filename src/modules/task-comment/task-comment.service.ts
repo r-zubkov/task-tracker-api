@@ -1,48 +1,86 @@
-import { Injectable } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { InsertResult, Repository, UpdateResult } from 'typeorm';
 import { TaskComment } from './task-comment.entity';
 import { CreateTaskCommentDto } from './dto/create-task-comment.dto';
 import { UpdateTaskCommentDto } from './dto/update-task-comment.dto';
+import { TaskService } from '../task/task.service';
 
 @Injectable()
 export class TaskCommentService {
   constructor(
     @InjectRepository(TaskComment)
-    private taskCommentRepository: Repository<TaskComment>,
+    private readonly taskCommentRepository: Repository<TaskComment>,
+    private readonly taskService: TaskService,
   ) {}
 
-  async get(uuid: string): Promise<TaskComment | null> {
-    return await this.taskCommentRepository.findOne({
+  async get(
+    projectId: string,
+    taskId: string,
+    uuid: string,
+  ): Promise<TaskComment> {
+    const comment = await this.taskCommentRepository.findOne({
       where: {
         id: uuid,
+        task: { id: taskId, project: { id: projectId } },
       },
       relations: ['author', 'task'],
     });
+    if (!comment) {
+      throw new NotFoundException('Comment not found');
+    }
+    return comment;
   }
 
-  async getAll(): Promise<TaskComment[]> {
-    return await this.taskCommentRepository.find({
+  async getAll(projectId: string, taskId: string): Promise<TaskComment[]> {
+    await this.taskService.getProjectTask(projectId, taskId);
+    return this.taskCommentRepository.find({
+      where: { task: { id: taskId, project: { id: projectId } } },
       relations: ['author', 'task'],
     });
   }
 
-  async create(taskComment: CreateTaskCommentDto): Promise<InsertResult> {
-    const { task, author, ...fields } = taskComment;
+  async create(
+    projectId: string,
+    taskId: string,
+    authorId: string,
+    { text }: CreateTaskCommentDto,
+  ): Promise<InsertResult> {
+    const task = await this.taskService.getProjectTask(projectId, taskId);
     return this.taskCommentRepository.insert({
-      ...fields,
-      task: { id: task },
-      author: { id: author },
+      text,
+      task: { id: task.id },
+      author: { id: authorId },
     });
   }
 
   async update(
-    taskComment: UpdateTaskCommentDto,
-    taskCommentUuid: string,
+    projectId: string,
+    taskId: string,
+    uuid: string,
+    authorId: string,
+    { text, changeReason }: UpdateTaskCommentDto,
   ): Promise<UpdateResult> {
-    return await this.taskCommentRepository.update(
-      taskCommentUuid,
-      taskComment,
+    const comment = await this.get(projectId, taskId, uuid);
+    if (comment.author.id !== authorId) {
+      throw new ForbiddenException('Only the author can edit this comment');
+    }
+
+    const result = await this.taskCommentRepository.update(
+      {
+        id: comment.id,
+        task: { id: comment.task.id },
+        author: { id: authorId },
+      },
+      { text, changeReason },
     );
+    if (!result.affected) {
+      throw new NotFoundException('Comment not found');
+    }
+    return result;
   }
 }

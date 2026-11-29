@@ -67,6 +67,16 @@ describe('AppModule (e2e)', () => {
     return request(app.getHttpServer()).get('/users').expect(401);
   });
 
+  it('requires authentication for comments and time entries', async () => {
+    const projectId = '5fa10166-e8c5-41a9-9565-061dcd715b7e';
+    const taskId = 'eb8fe342-83b1-4572-8433-c5f98c3f985a';
+    const taskUrl = `/project/${projectId}/task/${taskId}`;
+    const server = request(app.getHttpServer());
+
+    await server.get(`${taskUrl}/task-comment`).expect(401);
+    await server.get(`${taskUrl}/task-time`).expect(401);
+  });
+
   it('accepts a JWT issued by POST /auth/sign-in on GET /users', async () => {
     const signIn = await request(app.getHttpServer())
       .post('/auth/sign-in')
