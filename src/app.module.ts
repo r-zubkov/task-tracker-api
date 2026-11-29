@@ -18,7 +18,7 @@ import { ProjectParticipant } from './modules/participant/project-participant.en
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
-      envFilePath: ['src/env/.database.env', 'src/env/.auth.env'],
+      envFilePath: ['src/env/database.env', 'src/env/auth.env'],
     }),
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
