@@ -6,6 +6,7 @@ import {
   ParseUUIDPipe,
   Post,
   Put,
+  Req,
   UseGuards,
   UseInterceptors,
   ValidationPipe,
@@ -16,6 +17,7 @@ import { UpdateTaskDto } from './dto/update-task.dto';
 import { UpdateTaskStatusDto } from './dto/update-task-status.dto';
 import { JwtAuthGuard } from '../../core/guards/jwt-auth.guard';
 import { ProjectInterceptor } from '../../core/interceptors/project.interceptor';
+import type { ProjectRequest } from '../../core/interfaces/request.interface';
 
 @Controller('project/:projectId/task')
 @UseGuards(JwtAuthGuard)
@@ -24,13 +26,16 @@ export class TaskController {
   constructor(private readonly taskService: TaskService) {}
 
   @Get()
-  getAll() {
-    return this.taskService.getAll();
+  getAll(@Req() { project }: ProjectRequest) {
+    return this.taskService.getAll(project.id);
   }
 
   @Get(':uuid')
-  get(@Param('uuid', ParseUUIDPipe) uuid: string) {
-    return this.taskService.get(uuid);
+  get(
+    @Req() { project }: ProjectRequest,
+    @Param('uuid', ParseUUIDPipe) uuid: string,
+  ) {
+    return this.taskService.get(project.id, uuid);
   }
 
   // TODO
@@ -43,23 +48,28 @@ export class TaskController {
   // }
 
   @Post()
-  create(@Body(new ValidationPipe()) task: CreateTaskDto) {
-    return this.taskService.create(task);
+  create(
+    @Req() { project, user }: ProjectRequest,
+    @Body(new ValidationPipe({ whitelist: true })) task: CreateTaskDto,
+  ) {
+    return this.taskService.create(task, project, user);
   }
 
   @Put(':uuid')
   update(
-    @Body(new ValidationPipe()) task: UpdateTaskDto,
+    @Req() { project, user }: ProjectRequest,
+    @Body(new ValidationPipe({ whitelist: true })) task: UpdateTaskDto,
     @Param('uuid', ParseUUIDPipe) uuid: string,
   ) {
-    return this.taskService.update(task, uuid);
+    return this.taskService.update(task, project, user, uuid);
   }
 
   @Post(':uuid/update-status')
   updateStatus(
+    @Req() { project, user }: ProjectRequest,
     @Body(new ValidationPipe()) status: UpdateTaskStatusDto,
     @Param('uuid', ParseUUIDPipe) uuid: string,
   ) {
-    return this.taskService.updateStatus(status, uuid);
+    return this.taskService.updateStatus(status, project, user, uuid);
   }
 }

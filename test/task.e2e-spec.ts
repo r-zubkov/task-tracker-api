@@ -1,0 +1,205 @@
+import { ExecutionContext, INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { randomUUID } from 'node:crypto';
+import request from 'supertest';
+import type { FindOneOptions, Repository, UpdateResult } from 'typeorm';
+import { JwtAuthGuard } from '../src/core/guards/jwt-auth.guard';
+import type { AuthenticatedRequest } from '../src/core/interfaces/request.interface';
+import { Project } from '../src/modules/project/project.entity';
+import { ProjectService } from '../src/modules/project/project.service';
+import { TaskController } from '../src/modules/task/task.controller';
+import {
+  PriorityType,
+  Task,
+  TaskStatusType,
+} from '../src/modules/task/task.entity';
+import { TaskFlowService } from '../src/modules/task/task-flow.service';
+import { TaskService } from '../src/modules/task/task.service';
+import { User, UserRole } from '../src/modules/user/user.entity';
+
+describe('Project task routes (e2e)', () => {
+  let app: INestApplication;
+  let currentUser: User;
+  const newUser = () =>
+    Object.assign(new User(), { id: randomUUID(), role: UserRole.user });
+  const owner = newUser();
+  const author = newUser();
+  const executor = newUser();
+  const checker = newUser();
+  const member = newUser();
+  const project = Object.assign(new Project(), { id: randomUUID(), owner });
+  const task = Object.assign(new Task(), {
+    id: randomUUID(),
+    project,
+    author,
+    executor,
+    checker,
+    status: TaskStatusType.new,
+  });
+  const changes = {
+    name: 'Plan next sprint',
+    priority: PriorityType.regular,
+    estimatedTime: 60,
+    executor: executor.id,
+    checker: checker.id,
+  };
+  const tasksUrl = `/project/${project.id}/task`;
+  const taskUrl = `${tasksUrl}/${task.id}`;
+  const taskScope = { id: task.id, project: { id: project.id } };
+  const repository = {
+    find: jest.fn(),
+    findOne: jest.fn<Promise<Task | null>, [FindOneOptions<Task>]>(),
+    insert: jest.fn(),
+    update: jest.fn<
+      Promise<UpdateResult>,
+      Parameters<Repository<Task>['update']>
+    >(),
+  };
+
+  beforeAll(async () => {
+    const moduleFixture = await Test.createTestingModule({
+      controllers: [TaskController],
+      providers: [
+        TaskService,
+        TaskFlowService,
+        { provide: getRepositoryToken(Task), useValue: repository },
+        {
+          provide: ProjectService,
+          useValue: {
+            findEntity: (_user: User, projectId: string) =>
+              Promise.resolve(projectId === project.id ? project : null),
+          },
+        },
+      ],
+    })
+      .overrideGuard(JwtAuthGuard)
+      .useValue({
+        canActivate: (context: ExecutionContext) => {
+          context.switchToHttp().getRequest<AuthenticatedRequest>().user =
+            currentUser;
+          return true;
+        },
+      })
+      .compile();
+    app = moduleFixture.createNestApplication();
+    await app.init();
+  });
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    currentUser = member;
+    repository.find.mockResolvedValue([task]);
+    repository.findOne.mockResolvedValue(task);
+    repository.insert.mockResolvedValue({ identifiers: [{ id: task.id }] });
+    repository.update.mockResolvedValue({
+      affected: 1,
+      generatedMaps: [],
+      raw: [],
+    });
+  });
+
+  afterAll(async () => {
+    await app?.close();
+  });
+
+  it('passes the verified project to list and detail queries', async () => {
+    await request(app.getHttpServer()).get(tasksUrl).expect(200);
+    expect(repository.find).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { project: { id: project.id } } }),
+    );
+
+    await request(app.getHttpServer()).get(taskUrl).expect(200);
+    expect(repository.findOne).toHaveBeenCalledWith(
+      expect.objectContaining({ where: taskScope }),
+    );
+  });
+
+  it('returns 404 for a task absent from the project-scoped lookup', async () => {
+    currentUser = owner;
+    repository.findOne.mockResolvedValue(null);
+    const server = request(app.getHttpServer());
+
+    await server.get(taskUrl).expect(404);
+    await server.put(taskUrl).send(changes).expect(404);
+    await server
+      .post(`${taskUrl}/update-status`)
+      .send({ newStatus: TaskStatusType.inWork })
+      .expect(404);
+
+    expect(repository.findOne).toHaveBeenCalledTimes(3);
+    for (const [options] of repository.findOne.mock.calls) {
+      expect(options.where).toEqual(taskScope);
+    }
+    expect(repository.update).not.toHaveBeenCalled();
+  });
+
+  it('creates tasks for the project owner using the verified project and authenticated author', async () => {
+    currentUser = owner;
+    await request(app.getHttpServer()).post(tasksUrl).send(changes).expect(201);
+
+    expect(repository.insert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        project: { id: project.id },
+        author: { id: owner.id },
+      }),
+    );
+  });
+
+  it('lets the task author edit fields within the project', async () => {
+    currentUser = author;
+    await request(app.getHttpServer())
+      .put(taskUrl)
+      .send({ ...changes, status: TaskStatusType.inWork })
+      .expect(200);
+
+    expect(repository.update).toHaveBeenCalledWith(
+      taskScope,
+      expect.objectContaining({ name: changes.name }),
+    );
+    expect(repository.update.mock.lastCall?.[1]).not.toHaveProperty('status');
+  });
+
+  it('rejects writes by a member without a corresponding task permission', async () => {
+    const server = request(app.getHttpServer());
+    await server.post(tasksUrl).send(changes).expect(403);
+    await server.put(taskUrl).send(changes).expect(403);
+    await server
+      .post(`${taskUrl}/update-status`)
+      .send({ newStatus: TaskStatusType.inWork })
+      .expect(403);
+
+    expect(repository.insert).not.toHaveBeenCalled();
+    expect(repository.update).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      user: executor,
+      assignment: 'executor',
+      status: TaskStatusType.new,
+      newStatus: TaskStatusType.inWork,
+    },
+    {
+      user: checker,
+      assignment: 'checker',
+      status: TaskStatusType.completed,
+      newStatus: TaskStatusType.returned,
+    },
+  ])(
+    'checks the $assignment and current status when updating the task',
+    async ({ user, assignment, status, newStatus }) => {
+      currentUser = user;
+      repository.findOne.mockResolvedValue({ ...task, status });
+      await request(app.getHttpServer())
+        .post(`${taskUrl}/update-status`)
+        .send({ newStatus })
+        .expect(201);
+
+      expect(repository.update).toHaveBeenCalledWith(
+        { ...taskScope, status, [assignment]: { id: user.id } },
+        expect.objectContaining({ status: newStatus }),
+      );
+    },
+  );
+});

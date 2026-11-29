@@ -1,4 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { InsertResult, Repository, UpdateResult } from 'typeorm';
 import { Task, TaskStatusType } from './task.entity';
@@ -7,6 +11,8 @@ import { CreateTaskDto } from './dto/create-task.dto';
 import { UpdateTaskDto } from './dto/update-task.dto';
 import { UpdateTaskStatusDto } from './dto/update-task-status.dto';
 import { TaskFlowService } from './task-flow.service';
+import { Project } from '../project/project.entity';
+import { User } from '../user/user.entity';
 
 @Injectable()
 export class TaskService {
@@ -16,24 +22,41 @@ export class TaskService {
     private taskFlowService: TaskFlowService,
   ) {}
 
-  async get(uuid: string): Promise<Task | null> {
-    return await this.taskRepository.findOne({
-      where: { id: uuid },
-      relations: [
-        'project',
-        'executor',
-        'checker',
-        'author',
-        'taskComments',
-        'taskComments.author',
-        'taskTrackedTime',
-        'taskTrackedTime.author',
-      ],
+  private async findTask(
+    projectId: string,
+    uuid: string,
+    relations: string[],
+  ): Promise<Task> {
+    const task = await this.taskRepository.findOne({
+      where: { id: uuid, project: { id: projectId } },
+      relations,
     });
+    if (!task) {
+      throw new NotFoundException('Task not found');
+    }
+    return task;
   }
 
-  async getAll(): Promise<Task[]> {
-    return await this.taskRepository.find({
+  private canManageTasks(project: Project, user: User): boolean {
+    return user.isAdmin || project.owner.id === user.id;
+  }
+
+  async get(projectId: string, uuid: string): Promise<Task> {
+    return this.findTask(projectId, uuid, [
+      'project',
+      'executor',
+      'checker',
+      'author',
+      'taskComments',
+      'taskComments.author',
+      'taskTrackedTime',
+      'taskTrackedTime.author',
+    ]);
+  }
+
+  async getAll(projectId: string): Promise<Task[]> {
+    return this.taskRepository.find({
+      where: { project: { id: projectId } },
       relations: ['project', 'executor', 'checker', 'author'],
     });
   }
@@ -61,39 +84,73 @@ export class TaskService {
       .getMany();
   }
 
-  async create(task: CreateTaskDto): Promise<InsertResult> {
+  async create(
+    task: CreateTaskDto,
+    project: Project,
+    user: User,
+  ): Promise<InsertResult> {
+    if (!this.canManageTasks(project, user)) {
+      throw new ForbiddenException('Cannot create tasks in this project');
+    }
+
     const { executor, checker, ...fields } = task;
     return this.taskRepository.insert({
       ...fields,
+      project: { id: project.id },
+      author: { id: user.id },
       executor: { id: executor },
       checker: { id: checker },
     });
   }
 
   async update(
-    task: UpdateTaskDto,
-    projectUuid: string,
+    changes: UpdateTaskDto,
+    project: Project,
+    user: User,
+    uuid: string,
   ): Promise<UpdateResult> {
-    const { executor, checker, ...fields } = task;
-    return this.taskRepository.update(projectUuid, {
-      ...fields,
-      executor: { id: executor },
-      checker: { id: checker },
-    });
+    const task = await this.findTask(project.id, uuid, ['author']);
+    if (!this.canManageTasks(project, user) && task.author.id !== user.id) {
+      throw new ForbiddenException('Cannot edit this task');
+    }
+
+    const { executor, checker, ...fields } = changes;
+    return this.taskRepository.update(
+      { id: uuid, project: { id: project.id } },
+      {
+        ...fields,
+        executor: { id: executor },
+        checker: { id: checker },
+      },
+    );
   }
 
   async updateStatus(
-    status: UpdateTaskStatusDto,
-    taskUuid: string,
-  ): Promise<UpdateResult | boolean> {
-    const task = await this.taskRepository.findOneBy({ id: taskUuid });
-    const newStatus = status.newStatus;
+    { newStatus }: UpdateTaskStatusDto,
+    project: Project,
+    user: User,
+    uuid: string,
+  ): Promise<UpdateResult | false> {
+    const assignee =
+      newStatus === TaskStatusType.returned ? 'checker' : 'executor';
+    const task = await this.findTask(project.id, uuid, [assignee]);
+    const canManage = this.canManageTasks(project, user);
+    if (!canManage && task[assignee].id !== user.id) {
+      throw new ForbiddenException('Cannot change this task status');
+    }
 
-    if (
-      task &&
-      this.taskFlowService.isAvailableNextStatus(task.status, newStatus)
-    ) {
-      return await this.taskRepository.update(taskUuid, {
+    if (!this.taskFlowService.isAvailableNextStatus(task.status, newStatus)) {
+      return false;
+    }
+
+    const result = await this.taskRepository.update(
+      {
+        id: uuid,
+        project: { id: project.id },
+        status: task.status,
+        ...(!canManage && { [assignee]: { id: user.id } }),
+      },
+      {
         status: newStatus,
         startedAt:
           newStatus === TaskStatusType.inWork
@@ -103,9 +160,8 @@ export class TaskService {
           newStatus === TaskStatusType.completed
             ? DateHelper.formatToDbDateTime(new Date())
             : task.executedAt,
-      });
-    }
-
-    return false;
+      },
+    );
+    return result.affected ? result : false;
   }
 }
