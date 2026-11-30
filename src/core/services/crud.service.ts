@@ -14,7 +14,7 @@ export abstract class CrudService<Entity extends ObjectLiteral> {
 
   protected constructor(protected repository: Repository<Entity>) {}
 
-  protected abstract _buildQuery(
+  protected abstract buildEntityReadQuery(
     user: User,
     uuid?: string,
   ): SelectQueryBuilder<Entity>;
@@ -24,7 +24,7 @@ export abstract class CrudService<Entity extends ObjectLiteral> {
     uuid: string,
     notFoundMsg?: string,
   ): Promise<ApiEntityResponse | HttpException> {
-    const entity = await this._buildQuery(user, uuid).getOne();
+    const entity = await this.buildEntityReadQuery(user, uuid).getOne();
 
     if (!entity) {
       throw new HttpException(
@@ -37,7 +37,7 @@ export abstract class CrudService<Entity extends ObjectLiteral> {
   }
 
   async getEntityList(user: User): Promise<ApiListResponse> {
-    const query = this._buildQuery(user);
+    const query = this.buildEntityReadQuery(user);
 
     const result = await query
       .orderBy(`${this.entityAlias}.created`, 'DESC')

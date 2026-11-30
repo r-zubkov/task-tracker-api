@@ -1,4 +1,9 @@
-import { ExecutionContext, INestApplication } from '@nestjs/common';
+import {
+  ClassSerializerInterceptor,
+  ExecutionContext,
+  INestApplication,
+} from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
@@ -15,7 +20,9 @@ import { ProjectService } from '../src/modules/project/project.service';
 import { TaskComment } from '../src/modules/task-comment/task-comment.entity';
 import { TaskTime } from '../src/modules/task-time/task-time.entity';
 import { Task } from '../src/modules/task/task.entity';
+import { UserController } from '../src/modules/user/user.controller';
 import { User, UserRole } from '../src/modules/user/user.entity';
+import { UserService } from '../src/modules/user/user.service';
 
 class ProjectTestDataSource extends DataSource {
   public override buildMetadatas(): Promise<void> {
@@ -41,6 +48,7 @@ describe('Project access (e2e)', () => {
   const newUser = (role: UserRole) =>
     Object.assign(new User(), { id: randomUUID(), role, isActive: true });
   const member = newUser(UserRole.user);
+  const otherMember = newUser(UserRole.user);
   const suspendedUser = newUser(UserRole.user);
   const admin = newUser(UserRole.admin);
   let currentUser = member;
@@ -48,6 +56,9 @@ describe('Project access (e2e)', () => {
   const removedFromProject = randomUUID();
   const otherProject = randomUUID();
   const suspendedProject = randomUUID();
+  const visibleTask = randomUUID();
+  const visibleTime = randomUUID();
+  const phone = '+79991234567';
 
   beforeAll(async () => {
     db.exec(`
@@ -62,15 +73,32 @@ describe('Project access (e2e)', () => {
       );
       CREATE TABLE project_participant (
         project_id TEXT, user_id TEXT, is_active INTEGER,
+        created TEXT, updated TEXT,
         PRIMARY KEY (project_id, user_id)
+      );
+      CREATE TABLE task (
+        id TEXT PRIMARY KEY, projectId TEXT, executorId TEXT, checkerId TEXT,
+        authorId TEXT, name TEXT, priority TEXT, status TEXT,
+        estimated_time INTEGER, description TEXT, time_start TEXT, time_end TEXT,
+        started_at TEXT, executed_at TEXT, created_at TEXT, updated_at TEXT
+      );
+      CREATE TABLE task_time (
+        id TEXT PRIMARY KEY, taskId TEXT, authorId TEXT, date TEXT,
+        time_spent INTEGER, change_reason TEXT, created_at TEXT, updated_at TEXT
       );
     `);
     const insertUser = db.prepare(
-      'INSERT INTO user (id, is_active, role) VALUES (?, ?, ?)',
+      'INSERT INTO user (id, is_active, role, number, password) VALUES (?, ?, ?, ?, ?)',
     );
-    insertUser.run(member.id, 1, member.role);
-    insertUser.run(suspendedUser.id, 0, suspendedUser.role);
-    insertUser.run(admin.id, 1, admin.role);
+    for (const user of [member, otherMember, suspendedUser, admin]) {
+      insertUser.run(
+        user.id,
+        Number(user !== suspendedUser),
+        user.role,
+        phone,
+        'password-hash',
+      );
+    }
 
     const insertProject = db.prepare(
       'INSERT INTO project (id, is_active, owner_id) VALUES (?, ?, ?)',
@@ -84,10 +112,31 @@ describe('Project access (e2e)', () => {
       'INSERT INTO project_participant (project_id, user_id, is_active) VALUES (?, ?, ?)',
     );
     insertParticipant.run(memberProject, member.id, 1);
+    insertParticipant.run(memberProject, otherMember.id, 1);
     insertParticipant.run(memberProject, suspendedUser.id, 1);
     insertParticipant.run(removedFromProject, member.id, 0);
     insertParticipant.run(otherProject, admin.id, 1);
     insertParticipant.run(suspendedProject, member.id, 1);
+
+    const insertTask = db.prepare(
+      'INSERT INTO task (id, projectId) VALUES (?, ?)',
+    );
+    const insertTime = db.prepare(
+      'INSERT INTO task_time (id, taskId, authorId, time_spent) VALUES (?, ?, ?, ?)',
+    );
+    insertTask.run(visibleTask, memberProject);
+    insertTime.run(visibleTime, visibleTask, member.id, 15);
+    insertTime.run(randomUUID(), visibleTask, otherMember.id, 30);
+    insertTime.run(randomUUID(), visibleTask, suspendedUser.id, 45);
+    for (const projectId of [
+      removedFromProject,
+      otherProject,
+      suspendedProject,
+    ]) {
+      const taskId = randomUUID();
+      insertTask.run(taskId, projectId);
+      insertTime.run(randomUUID(), taskId, member.id, 15);
+    }
 
     const dataSource = new ProjectTestDataSource({
       type: 'mysql',
@@ -115,9 +164,10 @@ describe('Project access (e2e)', () => {
       });
 
     const moduleFixture = await Test.createTestingModule({
-      controllers: [ProjectController, ParticipantController],
+      controllers: [ProjectController, ParticipantController, UserController],
       providers: [
         ProjectService,
+        UserService,
         {
           provide: getRepositoryToken(Project),
           useValue: queryRunner.manager.getRepository(Project),
@@ -125,6 +175,14 @@ describe('Project access (e2e)', () => {
         {
           provide: ParticipantService,
           useValue: { getAll: () => ({ success: true, entityList: [] }) },
+        },
+        {
+          provide: getRepositoryToken(User),
+          useValue: queryRunner.manager.getRepository(User),
+        },
+        {
+          provide: getRepositoryToken(Task),
+          useValue: queryRunner.manager.getRepository(Task),
         },
       ],
     })
@@ -138,6 +196,9 @@ describe('Project access (e2e)', () => {
       })
       .compile();
     app = moduleFixture.createNestApplication();
+    app.useGlobalInterceptors(
+      new ClassSerializerInterceptor(app.get(Reflector)),
+    );
     await app.init();
   });
 
@@ -188,5 +249,90 @@ describe('Project access (e2e)', () => {
 
     await server.get(`/projects/${suspendedProject}`).expect(200);
     await server.get(`/projects/${suspendedProject}/participants`).expect(200);
+  });
+
+  it('shows the owner their full profile without the password hash', async () => {
+    const response = await request(app.getHttpServer())
+      .get(`/users/${member.id.toUpperCase()}`)
+      .expect(200);
+
+    expect(response.body).toHaveProperty(
+      'entity',
+      expect.objectContaining({ id: member.id, number: phone }),
+    );
+    expect(response.body).not.toHaveProperty('entity.password');
+  });
+
+  it('returns the same denial for another member and an unknown user', async () => {
+    const server = request(app.getHttpServer());
+    const unknownId = randomUUID();
+
+    for (const path of ['', '/tracked-time']) {
+      const foreign = await server
+        .get(`/users/${otherMember.id}${path}`)
+        .expect(404);
+      const unknown = await server
+        .get(`/users/${unknownId}${path}`)
+        .expect(404);
+      expect(foreign.body).toEqual(unknown.body);
+    }
+  });
+
+  it('returns only the requested user’s time in projects they can access', async () => {
+    const response = await request(app.getHttpServer())
+      .get(`/users/${member.id.toUpperCase()}/tracked-time`)
+      .expect(200);
+
+    expect(response.body).toMatchObject([
+      {
+        id: visibleTask,
+        project: { id: memberProject },
+        taskTrackedTime: [
+          {
+            id: visibleTime,
+            timeSpent: 15,
+            author: { id: member.id },
+          },
+        ],
+      },
+    ]);
+    expect(response.body).not.toHaveProperty(
+      '0.taskTrackedTime.0.author.password',
+    );
+  });
+
+  it('checks the active account in the report query', async () => {
+    currentUser = suspendedUser;
+
+    await request(app.getHttpServer())
+      .get(`/users/${suspendedUser.id}/tracked-time`)
+      .expect(200, []);
+  });
+
+  it('lets an administrator read other profiles and time reports', async () => {
+    currentUser = admin;
+    const server = request(app.getHttpServer());
+
+    const profile = await server.get(`/users/${suspendedUser.id}`).expect(200);
+    expect(profile.body).toHaveProperty(
+      'entity',
+      expect.objectContaining({ id: suspendedUser.id, isActive: false }),
+    );
+    expect(profile.body).not.toHaveProperty('entity.password');
+
+    const report = await server
+      .get(`/users/${member.id}/tracked-time`)
+      .expect(200);
+    const projectIds = [
+      memberProject,
+      removedFromProject,
+      otherProject,
+      suspendedProject,
+    ];
+    expect(report.body).toHaveLength(projectIds.length);
+    for (const id of projectIds) {
+      const project: unknown = expect.objectContaining({ id });
+      expect(report.body).toContainEqual(expect.objectContaining({ project }));
+    }
   });
 });

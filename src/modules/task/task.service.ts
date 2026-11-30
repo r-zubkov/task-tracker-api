@@ -104,16 +104,6 @@ export class TaskService {
   //     .getMany();
   // }
 
-  async getUserTrackedTime(userUuid: string): Promise<Task[]> {
-    return await this.taskRepository
-      .createQueryBuilder('task')
-      .leftJoinAndSelect('task.taskTrackedTime', 'taskTrackedTime')
-      .leftJoinAndSelect('task.project', 'project')
-      .leftJoinAndSelect('taskTrackedTime.author', 'author')
-      .where('author.id = :id', { id: userUuid })
-      .getMany();
-  }
-
   async create(
     task: CreateTaskDto,
     project: Project,

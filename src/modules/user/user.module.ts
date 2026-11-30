@@ -3,9 +3,8 @@ import { UserService } from './user.service';
 import { UserController } from './user.controller';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { User } from './user.entity';
-import { TaskService } from '../task/task.service';
 import { Task } from '../task/task.entity';
-import { TaskFlowService } from '../task/task-flow.service';
+import { ProjectModule } from '../project/project.module';
 import { UserSubscriber } from './user.subscriber';
 import { AuthModule } from '../auth/auth.module';
 
@@ -13,8 +12,9 @@ import { AuthModule } from '../auth/auth.module';
   imports: [
     forwardRef(() => AuthModule),
     TypeOrmModule.forFeature([User, Task]),
+    ProjectModule,
   ],
-  providers: [UserService, UserSubscriber, TaskService, TaskFlowService],
+  providers: [UserService, UserSubscriber],
   controllers: [UserController],
   exports: [UserService],
 })

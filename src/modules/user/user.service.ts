@@ -1,4 +1,9 @@
-import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import {
+  HttpException,
+  HttpStatus,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { User } from './user.entity';
 import { In, Repository, SelectQueryBuilder } from 'typeorm';
@@ -13,6 +18,8 @@ import {
 } from '../../shared/helpers/api-response.helper';
 import { CrudService } from '../../core/services/crud.service';
 import { CrudInterface } from '../../core/interfaces/crud.interface';
+import { ProjectService } from '../project/project.service';
+import { Task } from '../task/task.entity';
 
 @Injectable()
 export class UserService
@@ -24,11 +31,17 @@ export class UserService
   constructor(
     @InjectRepository(User)
     repository: Repository<User>,
+    @InjectRepository(Task)
+    private readonly taskRepository: Repository<Task>,
+    private readonly projectService: ProjectService,
   ) {
     super(repository);
   }
 
-  protected _buildQuery(user: User, uuid?: string): SelectQueryBuilder<User> {
+  protected buildEntityReadQuery(
+    user: User,
+    uuid?: string,
+  ): SelectQueryBuilder<User> {
     const query = this.repository.createQueryBuilder(this.entityAlias);
 
     if (uuid) {
@@ -62,7 +75,33 @@ export class UserService
     user: User,
     uuid: string,
   ): Promise<ApiEntityResponse | HttpException> {
-    return this.getEntity(user, uuid);
+    const userId = uuid.toLowerCase();
+    this.assertCanReadUserData(user, userId);
+    return this.getEntity(user, userId);
+  }
+
+  async getTrackedTime(user: User, uuid: string): Promise<Task[]> {
+    const userId = uuid.toLowerCase();
+    this.assertCanReadUserData(user, userId);
+    const accessibleProjects =
+      this.projectService.buildProjectAccessQuery(user);
+    accessibleProjects.select(`${accessibleProjects.alias}.id`);
+
+    return this.taskRepository
+      .createQueryBuilder('task')
+      .innerJoinAndSelect('task.taskTrackedTime', 'taskTrackedTime')
+      .innerJoinAndSelect('task.project', 'project')
+      .innerJoinAndSelect('taskTrackedTime.author', 'author')
+      .where('author.id = :trackedTimeUserId', { trackedTimeUserId: userId })
+      .andWhere(`project.id IN (${accessibleProjects.getQuery()})`)
+      .setParameters(accessibleProjects.getParameters())
+      .getMany();
+  }
+
+  private assertCanReadUserData(user: User, userId: string): void {
+    if (!user.isAdmin && user.id.toLowerCase() !== userId) {
+      throw new NotFoundException('User not found');
+    }
   }
 
   async create(

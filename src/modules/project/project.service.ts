@@ -30,15 +30,21 @@ export class ProjectService
     super(repository);
   }
 
-  protected _buildQuery(
+  protected buildEntityReadQuery(
     user: User,
     uuid?: string,
   ): SelectQueryBuilder<Project> {
-    const query = this.repository.createQueryBuilder(this.entityAlias);
+    const query = this.buildProjectAccessQuery(user);
 
     if (uuid) {
-      query.where(`${this.entityAlias}.id = :id`, { id: uuid });
+      query.andWhere(`${this.entityAlias}.id = :id`, { id: uuid });
     }
+
+    return query.leftJoinAndSelect(`${this.entityAlias}.owner`, 'owner');
+  }
+
+  buildProjectAccessQuery(user: User): SelectQueryBuilder<Project> {
+    const query = this.repository.createQueryBuilder(this.entityAlias);
 
     if (!user.isAdmin) {
       query
@@ -55,7 +61,7 @@ export class ProjectService
         .andWhere('participantUser.isActive = :isActive');
     }
 
-    return query.leftJoinAndSelect(`${this.entityAlias}.owner`, 'owner');
+    return query;
   }
 
   async getAll(user: User): Promise<ApiListResponse> {
@@ -70,7 +76,7 @@ export class ProjectService
   }
 
   async findEntity(user: User, uuid: string): Promise<Project | null> {
-    return await this._buildQuery(user, uuid).getOne();
+    return await this.buildEntityReadQuery(user, uuid).getOne();
   }
 
   async create(

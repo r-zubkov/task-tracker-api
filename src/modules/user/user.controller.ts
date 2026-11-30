@@ -13,7 +13,6 @@ import {
 } from '@nestjs/common';
 import { UserService } from './user.service';
 import { UpdateUserDto } from './dto/update-user.dto';
-import { TaskService } from '../task/task.service';
 import { JwtAuthGuard } from '../../core/guards/jwt-auth.guard';
 import { Role } from '../../core/decorators/role.decorator';
 import { UserRole } from './user.entity';
@@ -23,10 +22,7 @@ import type { AuthenticatedRequest } from '../../core/interfaces/request.interfa
 @Controller('users')
 @UseGuards(JwtAuthGuard)
 export class UserController {
-  constructor(
-    private readonly userService: UserService,
-    private readonly taskService: TaskService,
-  ) {}
+  constructor(private readonly userService: UserService) {}
 
   @Get()
   @Role(UserRole.admin)
@@ -43,8 +39,11 @@ export class UserController {
   }
 
   @Get(':userUuid/tracked-time')
-  getTasksByUser(@Param('userUuid', ParseUUIDPipe) uuid: string) {
-    return this.taskService.getUserTrackedTime(uuid);
+  getTrackedTime(
+    @Req() request: AuthenticatedRequest,
+    @Param('userUuid', ParseUUIDPipe) uuid: string,
+  ) {
+    return this.userService.getTrackedTime(request.user, uuid);
   }
 
   @Patch(':userUUID')
