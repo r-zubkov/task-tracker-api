@@ -60,8 +60,7 @@ describe('Project task routes (e2e)', () => {
   const admin = newUser(UserRole.admin);
   const owner = newUser();
   const author = newUser();
-  const executor = newUser();
-  const checker = newUser();
+  const assignee = newUser();
   const member = newUser();
   const removedMember = newUser();
   const suspendedMember = newUser();
@@ -71,16 +70,14 @@ describe('Project task routes (e2e)', () => {
     id: randomUUID(),
     project,
     author,
-    executor,
-    checker,
+    assignee,
     status: TaskStatusType.new,
   });
   const changes = {
     name: 'Plan next sprint',
     priority: PriorityType.regular,
     estimatedTime: 60,
-    executor: executor.id,
-    checker: checker.id,
+    assignee: assignee.id,
   };
   const tasksUrl = `/project/${project.id}/task`;
   const taskUrl = `${tasksUrl}/${task.id}`;
@@ -111,11 +108,11 @@ describe('Project task routes (e2e)', () => {
     const insertParticipant = db.prepare(
       'INSERT INTO project_participant VALUES (?, ?, ?)',
     );
-    for (const user of [executor, checker, removedMember, otherProjectMember]) {
+    for (const user of [assignee, removedMember, otherProjectMember]) {
       insertUser.run(user.id, 1);
     }
     insertUser.run(suspendedMember.id, 0);
-    for (const user of [executor, checker, suspendedMember]) {
+    for (const user of [assignee, suspendedMember]) {
       insertParticipant.run(project.id, user.id, 1);
     }
     insertParticipant.run(project.id, removedMember.id, 0);
@@ -208,14 +205,23 @@ describe('Project task routes (e2e)', () => {
   });
 
   it('passes the verified project to list and detail queries', async () => {
-    await request(app.getHttpServer()).get(tasksUrl).expect(200);
+    const list = await request(app.getHttpServer()).get(tasksUrl).expect(200);
+    const expectedTask = { id: task.id, assignee, author };
+    expect(list.body).toMatchObject([expectedTask]);
     expect(repository.find).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { project: { id: project.id } } }),
+      expect.objectContaining({
+        where: { project: { id: project.id } },
+        relations: ['project', 'assignee', 'author'],
+      }),
     );
 
-    await request(app.getHttpServer()).get(taskUrl).expect(200);
+    const detail = await request(app.getHttpServer()).get(taskUrl).expect(200);
+    expect(detail.body).toMatchObject(expectedTask);
     expect(repository.findOne).toHaveBeenCalledWith(
       expect.objectContaining({ where: taskScope }),
+    );
+    expect(repository.findOne.mock.lastCall?.[0].relations).toEqual(
+      expect.arrayContaining(['assignee', 'author']),
     );
   });
 
@@ -249,47 +255,45 @@ describe('Project task routes (e2e)', () => {
       expect.objectContaining({
         project: { id: project.id },
         author: { id: owner.id },
-        executor: { id: executor.id },
-        checker: { id: checker.id },
+        assignee: { id: assignee.id },
       }),
     );
     expect(query).toHaveBeenLastCalledWith('COMMIT');
   });
 
-  it('accepts the same active member as executor and checker', async () => {
+  it('normalizes the assignee UUID before assigning a task', async () => {
     currentUser = owner;
     await request(app.getHttpServer())
       .post(tasksUrl)
-      .send({ ...changes, checker: executor.id.toUpperCase() })
+      .send({ ...changes, assignee: assignee.id.toUpperCase() })
       .expect(201);
 
     expect(repository.insert).toHaveBeenCalledWith(
       expect.objectContaining({
-        executor: { id: executor.id },
-        checker: { id: executor.id },
+        assignee: { id: assignee.id },
       }),
     );
   });
 
   it.each([
-    ['executor from another project', { executor: otherProjectMember.id }],
-    ['removed checker', { checker: removedMember.id }],
-    ['checker with a suspended account', { checker: suspendedMember.id }],
-    ['unknown executor', { executor: randomUUID() }],
-  ])('rejects a task with an invalid assignment: %s', async (_, assignment) => {
+    ['assignee from another project', otherProjectMember.id],
+    ['removed assignee', removedMember.id],
+    ['assignee with a suspended account', suspendedMember.id],
+    ['unknown assignee', randomUUID()],
+  ])('rejects a task with an invalid assignment: %s', async (_, assigneeId) => {
     currentUser = owner;
     const server = request(app.getHttpServer());
 
     await server
       .post(tasksUrl)
-      .send({ ...changes, ...assignment })
+      .send({ ...changes, assignee: assigneeId })
       .expect(400);
     expect(repository.insert).not.toHaveBeenCalled();
     expect(query).toHaveBeenLastCalledWith('ROLLBACK');
 
     await server
       .put(taskUrl)
-      .send({ ...changes, ...assignment })
+      .send({ ...changes, assignee: assigneeId })
       .expect(400);
     expect(repository.update).not.toHaveBeenCalled();
     expect(query).toHaveBeenLastCalledWith('ROLLBACK');
@@ -304,7 +308,10 @@ describe('Project task routes (e2e)', () => {
 
     expect(repository.update).toHaveBeenCalledWith(
       taskScope,
-      expect.objectContaining({ name: changes.name }),
+      expect.objectContaining({
+        name: changes.name,
+        assignee: { id: assignee.id },
+      }),
     );
     expect(repository.update.mock.lastCall?.[1]).not.toHaveProperty('status');
   });
@@ -321,8 +328,7 @@ describe('Project task routes (e2e)', () => {
       allowed: ['create', 'edit', 'execute', 'return'],
     },
     { role: 'author', user: author, allowed: ['edit'] },
-    { role: 'executor', user: executor, allowed: ['execute'] },
-    { role: 'checker', user: checker, allowed: ['return'] },
+    { role: 'assignee', user: assignee, allowed: ['execute'] },
     { role: 'project member', user: member, allowed: [] },
   ])('enforces task permissions for the $role', async ({ user, allowed }) => {
     currentUser = user;
@@ -365,8 +371,8 @@ describe('Project task routes (e2e)', () => {
 
   it.each([
     { role: 'administrator', user: admin, newStatus: TaskStatusType.completed },
-    { role: 'executor', user: executor, newStatus: TaskStatusType.completed },
-    { role: 'checker', user: checker, newStatus: TaskStatusType.returned },
+    { role: 'assignee', user: assignee, newStatus: TaskStatusType.completed },
+    { role: 'project owner', user: owner, newStatus: TaskStatusType.returned },
   ])('honors the status graph for the $role', async ({ user, newStatus }) => {
     currentUser = user;
     await request(app.getHttpServer())
@@ -377,33 +383,16 @@ describe('Project task routes (e2e)', () => {
     expect(repository.update).not.toHaveBeenCalled();
   });
 
-  it.each([
-    {
-      user: executor,
-      assignment: 'executor',
-      status: TaskStatusType.new,
-      newStatus: TaskStatusType.inWork,
-    },
-    {
-      user: checker,
-      assignment: 'checker',
-      status: TaskStatusType.completed,
-      newStatus: TaskStatusType.returned,
-    },
-  ])(
-    'checks the $assignment and current status when updating the task',
-    async ({ user, assignment, status, newStatus }) => {
-      currentUser = user;
-      repository.findOne.mockResolvedValue({ ...task, status });
-      await request(app.getHttpServer())
-        .post(`${taskUrl}/update-status`)
-        .send({ newStatus })
-        .expect(201);
+  it('checks the assignee and current status when updating the task', async () => {
+    currentUser = assignee;
+    await request(app.getHttpServer())
+      .post(`${taskUrl}/update-status`)
+      .send({ newStatus: TaskStatusType.inWork })
+      .expect(201);
 
-      expect(repository.update).toHaveBeenCalledWith(
-        { ...taskScope, status, [assignment]: { id: user.id } },
-        expect.objectContaining({ status: newStatus }),
-      );
-    },
-  );
+    expect(repository.update).toHaveBeenCalledWith(
+      { ...taskScope, status: task.status, assignee: { id: assignee.id } },
+      expect.objectContaining({ status: TaskStatusType.inWork }),
+    );
+  });
 });

@@ -78,11 +78,8 @@ export class User {
   @OneToMany(() => TaskTime, (taskTime) => taskTime.author)
   declare taskAuthorTrackedTime: TaskTime[];
 
-  @OneToMany(() => Task, (taskExecutor) => taskExecutor.executor)
-  declare taskExecutor: Task[];
-
-  @OneToMany(() => Task, (taskChecker) => taskChecker.checker)
-  declare taskChecker: Task[];
+  @OneToMany(() => Task, (task) => task.assignee)
+  declare taskAssignee: Task[];
 
   @OneToMany(() => TaskComment, (commentAuthor) => commentAuthor.author)
   declare commentAuthor: TaskComment[];

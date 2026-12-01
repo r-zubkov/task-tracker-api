@@ -77,7 +77,7 @@ describe('Project access (e2e)', () => {
         PRIMARY KEY (project_id, user_id)
       );
       CREATE TABLE task (
-        id TEXT PRIMARY KEY, projectId TEXT, executorId TEXT, checkerId TEXT,
+        id TEXT PRIMARY KEY, projectId TEXT, assigneeId TEXT,
         authorId TEXT, name TEXT, priority TEXT, status TEXT,
         estimated_time INTEGER, description TEXT, time_start TEXT, time_end TEXT,
         started_at TEXT, executed_at TEXT, created_at TEXT, updated_at TEXT

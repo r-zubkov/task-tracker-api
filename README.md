@@ -23,22 +23,20 @@ The API listens on `http://localhost:3000`.
 
 ## Database migrations
 
+If your development database uses an older baseline schema, start with an empty
+database and follow the local setup steps.
+
 ### Adopt the baseline on an existing database
 
-Back up the database and test on a restored copy. Use the revision that contains
-only the baseline migration and check the schema and migration history.
+Check the schema and migration history on a restored backup.
 
 ```bash
 npm run typeorm -- schema:log
 npm run typeorm -- migration:show
 ```
 
-If there are no schema changes and `Baseline1795985097214` is the only pending
-migration, register it while preserving the existing tables and data.
-
-```bash
-npm run typeorm -- migration:run --fake
-```
+Run `npm run typeorm -- migration:run --fake` only if the schema matches and
+the baseline is the only pending migration.
 
 ### Create and apply later migrations
 

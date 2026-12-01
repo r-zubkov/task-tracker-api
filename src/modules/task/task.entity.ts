@@ -78,11 +78,8 @@ export class Task {
   @ManyToOne(() => Project, (project) => project.tasks, { nullable: false })
   declare project: Project;
 
-  @ManyToOne(() => User, (user) => user.taskExecutor, { nullable: false })
-  declare executor: User;
-
-  @ManyToOne(() => User, (user) => user.taskChecker, { nullable: false })
-  declare checker: User;
+  @ManyToOne(() => User, (user) => user.taskAssignee, { nullable: false })
+  declare assignee: User;
 
   @ManyToOne(() => User, (user) => user.taskAuthor, { nullable: false })
   declare author: User;

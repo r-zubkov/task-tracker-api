@@ -16,8 +16,8 @@ import { ProjectParticipant } from '../participant/project-participant.entity';
 import { Project } from '../project/project.entity';
 import { User } from '../user/user.entity';
 
-const inactiveAssigneesMessage =
-  'Executor and checker must be active members of this project';
+const inactiveAssigneeMessage =
+  'Assignee must be an active member of this project';
 
 @Injectable()
 export class TaskService {
@@ -50,18 +50,17 @@ export class TaskService {
     return this.canManageTasks(project, user) || task.author.id === user.id;
   }
 
-  private async areAssigneesActive(
+  private async isAssigneeActive(
     manager: EntityManager,
     projectId: string,
-    { executor, checker }: Record<'executor' | 'checker', Pick<User, 'id'>>,
+    userId: string,
   ): Promise<boolean> {
-    const userIds = [...new Set([executor.id, checker.id])];
-    const participants = await manager
+    const participant = await manager
       .createQueryBuilder(ProjectParticipant, 'participant')
-      .select('participant.userId')
+      .select('participant.userId', 'userId')
       .innerJoin('participant.user', 'assignee')
       .where('participant.projectId = :projectId', { projectId })
-      .andWhere('participant.userId IN (:...userIds)', { userIds })
+      .andWhere('participant.userId = :userId', { userId })
       .andWhere(
         'participant.isActive = :active AND assignee.isActive = :active',
         {
@@ -70,16 +69,15 @@ export class TaskService {
       )
       // Keep membership and account status stable until the task write commits.
       .setLock('pessimistic_read')
-      .getRawMany();
+      .getRawOne<{ userId: string }>();
 
-    return participants.length === userIds.length;
+    return Boolean(participant);
   }
 
   async get(projectId: string, uuid: string): Promise<Task> {
     return this.getProjectTask(projectId, uuid, [
       'project',
-      'executor',
-      'checker',
+      'assignee',
       'author',
       'taskComments',
       'taskComments.author',
@@ -91,21 +89,15 @@ export class TaskService {
   async getAll(projectId: string): Promise<Task[]> {
     return this.taskRepository.find({
       where: { project: { id: projectId } },
-      relations: ['project', 'executor', 'checker', 'author'],
+      relations: ['project', 'assignee', 'author'],
     });
   }
 
   // TODO
-  // async getUserTasks(projectUuid: string, userUuid: string): Promise<Project[]> {
-  //   return await this.projectRepository
-  //     .createQueryBuilder('project')
-  //     .leftJoinAndSelect("project.tasks", "task")
-  //     .leftJoinAndSelect("task.executor", "executor")
-  //     .leftJoinAndSelect("task.checker", "checker")
-  //     .where("project.id = :id", { id: projectUuid })
-  //     .orWhere("executor.id = :executorId", { executorId: userUuid })
-  //     .orWhere("checker.id = :checkerId", { checkerId: userUuid })
-  //     .getMany();
+  // async getUserTasks(projectUuid: string, userUuid: string): Promise<Task[]> {
+  //   return this.taskRepository.find({
+  //     where: { project: { id: projectUuid }, assignee: { id: userUuid } },
+  //   });
   // }
 
   async create(
@@ -117,26 +109,18 @@ export class TaskService {
       throw new ForbiddenException('Cannot create tasks in this project');
     }
 
-    const { executor, checker, ...fields } = task;
-    const assignments = {
-      executor: { id: executor.toLowerCase() },
-      checker: { id: checker.toLowerCase() },
-    };
+    const { assignee, ...fields } = task;
+    const assigneeId = assignee.toLowerCase();
     return this.taskRepository.manager.transaction(async (manager) => {
-      const canAssign = await this.areAssigneesActive(
-        manager,
-        project.id,
-        assignments,
-      );
-      if (!canAssign) {
-        throw new BadRequestException(inactiveAssigneesMessage);
+      if (!(await this.isAssigneeActive(manager, project.id, assigneeId))) {
+        throw new BadRequestException(inactiveAssigneeMessage);
       }
 
       return manager.insert(Task, {
         ...fields,
         project: { id: project.id },
         author: { id: user.id },
-        ...assignments,
+        assignee: { id: assigneeId },
       });
     });
   }
@@ -152,19 +136,11 @@ export class TaskService {
       throw new ForbiddenException('Cannot edit this task');
     }
 
-    const { executor, checker, ...fields } = changes;
-    const assignments = {
-      executor: { id: executor.toLowerCase() },
-      checker: { id: checker.toLowerCase() },
-    };
+    const { assignee, ...fields } = changes;
+    const assigneeId = assignee.toLowerCase();
     return this.taskRepository.manager.transaction(async (manager) => {
-      const canAssign = await this.areAssigneesActive(
-        manager,
-        project.id,
-        assignments,
-      );
-      if (!canAssign) {
-        throw new BadRequestException(inactiveAssigneesMessage);
+      if (!(await this.isAssigneeActive(manager, project.id, assigneeId))) {
+        throw new BadRequestException(inactiveAssigneeMessage);
       }
 
       return manager.update(
@@ -172,7 +148,7 @@ export class TaskService {
         { id: uuid, project: { id: project.id } },
         {
           ...fields,
-          ...assignments,
+          assignee: { id: assigneeId },
         },
       );
     });
@@ -184,11 +160,11 @@ export class TaskService {
     user: User,
     uuid: string,
   ): Promise<UpdateResult | false> {
-    const assigneeRole =
-      newStatus === TaskStatusType.returned ? 'checker' : 'executor';
-    const task = await this.getProjectTask(project.id, uuid, [assigneeRole]);
     const canManage = this.canManageTasks(project, user);
-    if (!canManage && task[assigneeRole].id !== user.id) {
+    const task = await this.getProjectTask(project.id, uuid, ['assignee']);
+    const canChangeAsAssignee =
+      task.assignee.id === user.id && newStatus !== TaskStatusType.returned;
+    if (!canManage && !canChangeAsAssignee) {
       throw new ForbiddenException('Cannot change this task status');
     }
 
@@ -196,9 +172,7 @@ export class TaskService {
       return false;
     }
 
-    const requiredAssignment = canManage
-      ? {}
-      : { [assigneeRole]: { id: user.id } };
+    const requiredAssignment = canManage ? {} : { assignee: { id: user.id } };
     const result = await this.taskRepository.update(
       {
         id: uuid,

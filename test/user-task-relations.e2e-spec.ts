@@ -18,7 +18,7 @@ const { DatabaseSync } = jest.requireActual<{
 }>('node:sqlite');
 
 describe('User task relations', () => {
-  it('loads separate collections for authored, assigned and reviewed tasks', async () => {
+  it('loads separate collections for authored and assigned tasks', async () => {
     const dataSource = new UserTaskTestDataSource({
       ...createDatabaseOptions(),
       database: 'main',
@@ -31,13 +31,13 @@ describe('User task relations', () => {
       db.exec(`
         CREATE TABLE user (id TEXT PRIMARY KEY);
         CREATE TABLE task (
-          id TEXT PRIMARY KEY, authorId TEXT, executorId TEXT, checkerId TEXT
+          id TEXT PRIMARY KEY, authorId TEXT, assigneeId TEXT
         );
         INSERT INTO user VALUES ('alice'), ('bob'), ('carol');
         INSERT INTO task VALUES
-          ('authored', 'alice', 'bob', 'carol'),
-          ('assigned', 'carol', 'alice', 'bob'),
-          ('reviewed', 'bob', 'carol', 'alice');
+          ('authored', 'alice', 'bob'),
+          ('assigned', 'carol', 'alice'),
+          ('unrelated', 'bob', 'carol');
       `);
 
       const queryRunner = dataSource.createQueryRunner();
@@ -53,15 +53,13 @@ describe('User task relations', () => {
         .getRepository(User)
         .createQueryBuilder('user')
         .leftJoin('user.taskAuthor', 'authored')
-        .leftJoin('user.taskExecutor', 'assigned')
-        .leftJoin('user.taskChecker', 'reviewed')
-        .select(['user.id', 'authored.id', 'assigned.id', 'reviewed.id'])
+        .leftJoin('user.taskAssignee', 'assigned')
+        .select(['user.id', 'authored.id', 'assigned.id'])
         .where('user.id = :id', { id: 'alice' })
         .getOneOrFail();
 
       expect(user.taskAuthor.map((task) => task.id)).toEqual(['authored']);
-      expect(user.taskExecutor.map((task) => task.id)).toEqual(['assigned']);
-      expect(user.taskChecker.map((task) => task.id)).toEqual(['reviewed']);
+      expect(user.taskAssignee.map((task) => task.id)).toEqual(['assigned']);
     } finally {
       db.close();
     }

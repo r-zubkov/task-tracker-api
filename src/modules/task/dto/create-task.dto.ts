@@ -35,10 +35,7 @@ export class CreateTaskDto {
   declare readonly description?: string;
 
   @IsUUID()
-  declare readonly executor: string;
-
-  @IsUUID()
-  declare readonly checker: string;
+  declare readonly assignee: string;
 
   @IsString()
   @Length(19, 19)

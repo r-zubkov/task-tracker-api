@@ -67,13 +67,11 @@ export class Baseline1795985097214 implements MigrationInterface {
         \`updated_at\` datetime NULL,
         \`created_at\` datetime NOT NULL,
         \`projectId\` varchar(36) NOT NULL,
-        \`executorId\` varchar(36) NOT NULL,
-        \`checkerId\` varchar(36) NOT NULL,
+        \`assigneeId\` varchar(36) NOT NULL,
         \`authorId\` varchar(36) NOT NULL,
         PRIMARY KEY (\`id\`),
         CONSTRAINT \`FK_3797a20ef5553ae87af126bc2fe\` FOREIGN KEY (\`projectId\`) REFERENCES \`project\`(\`id\`) ON DELETE NO ACTION ON UPDATE NO ACTION,
-        CONSTRAINT \`FK_de1876565f93fd5fae3a73cc8f9\` FOREIGN KEY (\`executorId\`) REFERENCES \`user\`(\`id\`) ON DELETE NO ACTION ON UPDATE NO ACTION,
-        CONSTRAINT \`FK_d1e4f985a55e8ea039a3530cf7b\` FOREIGN KEY (\`checkerId\`) REFERENCES \`user\`(\`id\`) ON DELETE NO ACTION ON UPDATE NO ACTION,
+        CONSTRAINT \`FK_7384988f7eeb777e44802a0baca\` FOREIGN KEY (\`assigneeId\`) REFERENCES \`user\`(\`id\`) ON DELETE NO ACTION ON UPDATE NO ACTION,
         CONSTRAINT \`FK_30cb9d78297c1f2a2e07df1a616\` FOREIGN KEY (\`authorId\`) REFERENCES \`user\`(\`id\`) ON DELETE NO ACTION ON UPDATE NO ACTION
       ) ENGINE=InnoDB
     `);
