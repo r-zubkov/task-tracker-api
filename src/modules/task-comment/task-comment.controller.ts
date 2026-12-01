@@ -8,19 +8,17 @@ import {
   Put,
   Req,
   UseGuards,
-  UseInterceptors,
   ValidationPipe,
 } from '@nestjs/common';
 import { TaskCommentService } from './task-comment.service';
 import { CreateTaskCommentDto } from './dto/create-task-comment.dto';
 import { UpdateTaskCommentDto } from './dto/update-task-comment.dto';
 import { JwtAuthGuard } from '../../core/guards/jwt-auth.guard';
-import { ProjectInterceptor } from '../../core/interceptors/project.interceptor';
+import { ProjectAccessGuard } from '../../core/guards/project-access.guard';
 import type { ProjectRequest } from '../../core/interfaces/request.interface';
 
 @Controller('project/:projectId/task/:taskId/task-comment')
-@UseGuards(JwtAuthGuard)
-@UseInterceptors(ProjectInterceptor)
+@UseGuards(JwtAuthGuard, ProjectAccessGuard)
 export class TaskCommentController {
   constructor(private readonly taskCommentService: TaskCommentService) {}
 
@@ -68,7 +66,7 @@ export class TaskCommentController {
       project.id,
       taskId,
       uuid,
-      user.id,
+      user,
       taskComment,
     );
   }

@@ -9,6 +9,7 @@ import { TaskComment } from './task-comment.entity';
 import { CreateTaskCommentDto } from './dto/create-task-comment.dto';
 import { UpdateTaskCommentDto } from './dto/update-task-comment.dto';
 import { TaskService } from '../task/task.service';
+import type { User } from '../user/user.entity';
 
 @Injectable()
 export class TaskCommentService {
@@ -62,19 +63,21 @@ export class TaskCommentService {
     projectId: string,
     taskId: string,
     uuid: string,
-    authorId: string,
+    user: User,
     { text, changeReason }: UpdateTaskCommentDto,
   ): Promise<UpdateResult> {
     const comment = await this.get(projectId, taskId, uuid);
-    if (comment.author.id !== authorId) {
-      throw new ForbiddenException('Only the author can edit this comment');
+    if (!user.isAdmin && comment.author.id !== user.id) {
+      throw new ForbiddenException(
+        'Only the author or an administrator can edit this comment',
+      );
     }
 
     const result = await this.taskCommentRepository.update(
       {
         id: comment.id,
         task: { id: comment.task.id },
-        author: { id: authorId },
+        author: { id: comment.author.id },
       },
       { text, changeReason },
     );

@@ -55,8 +55,9 @@ describe('Project task routes (e2e)', () => {
   });
   const queryRunner = dataSource.createQueryRunner();
   const query = jest.spyOn(queryRunner, 'query');
-  const newUser = () =>
-    Object.assign(new User(), { id: randomUUID(), role: UserRole.user });
+  const newUser = (role = UserRole.user) =>
+    Object.assign(new User(), { id: randomUUID(), role });
+  const admin = newUser(UserRole.admin);
   const owner = newUser();
   const author = newUser();
   const executor = newUser();
@@ -308,16 +309,71 @@ describe('Project task routes (e2e)', () => {
     expect(repository.update.mock.lastCall?.[1]).not.toHaveProperty('status');
   });
 
-  it('rejects writes by a member without a corresponding task permission', async () => {
+  it.each([
+    {
+      role: 'administrator',
+      user: admin,
+      allowed: ['create', 'edit', 'execute', 'return'],
+    },
+    {
+      role: 'project owner',
+      user: owner,
+      allowed: ['create', 'edit', 'execute', 'return'],
+    },
+    { role: 'author', user: author, allowed: ['edit'] },
+    { role: 'executor', user: executor, allowed: ['execute'] },
+    { role: 'checker', user: checker, allowed: ['return'] },
+    { role: 'project member', user: member, allowed: [] },
+  ])('enforces task permissions for the $role', async ({ user, allowed }) => {
+    currentUser = user;
     const server = request(app.getHttpServer());
-    await server.post(tasksUrl).send(changes).expect(403);
-    await server.put(taskUrl).send(changes).expect(403);
-    await server
-      .post(`${taskUrl}/update-status`)
-      .send({ newStatus: TaskStatusType.inWork })
-      .expect(403);
 
-    expect(repository.insert).not.toHaveBeenCalled();
+    const canCreate = allowed.includes('create');
+    await server
+      .post(tasksUrl)
+      .send(changes)
+      .expect(canCreate ? 201 : 403);
+    expect(repository.insert).toHaveBeenCalledTimes(canCreate ? 1 : 0);
+
+    const canEdit = allowed.includes('edit');
+    await server
+      .put(taskUrl)
+      .send(changes)
+      .expect(canEdit ? 200 : 403);
+    expect(repository.update).toHaveBeenCalledTimes(canEdit ? 1 : 0);
+
+    const transitions = [
+      [TaskStatusType.new, TaskStatusType.inWork, 'execute'],
+      [TaskStatusType.inWork, TaskStatusType.completed, 'execute'],
+      [TaskStatusType.inWork, TaskStatusType.delayed, 'execute'],
+      [TaskStatusType.new, TaskStatusType.rejected, 'execute'],
+      [TaskStatusType.completed, TaskStatusType.returned, 'return'],
+    ] as const;
+    for (const [status, newStatus, permission] of transitions) {
+      repository.findOne.mockResolvedValueOnce({ ...task, status });
+      repository.update.mockClear();
+      const canChangeStatus = allowed.includes(permission);
+
+      await server
+        .post(`${taskUrl}/update-status`)
+        .send({ newStatus })
+        .expect(canChangeStatus ? 201 : 403);
+
+      expect(repository.update).toHaveBeenCalledTimes(canChangeStatus ? 1 : 0);
+    }
+  });
+
+  it.each([
+    { role: 'administrator', user: admin, newStatus: TaskStatusType.completed },
+    { role: 'executor', user: executor, newStatus: TaskStatusType.completed },
+    { role: 'checker', user: checker, newStatus: TaskStatusType.returned },
+  ])('honors the status graph for the $role', async ({ user, newStatus }) => {
+    currentUser = user;
+    await request(app.getHttpServer())
+      .post(`${taskUrl}/update-status`)
+      .send({ newStatus })
+      .expect(201);
+
     expect(repository.update).not.toHaveBeenCalled();
   });
 

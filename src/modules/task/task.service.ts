@@ -46,6 +46,10 @@ export class TaskService {
     return user.isAdmin || project.owner.id === user.id;
   }
 
+  private canEditTask(project: Project, user: User, task: Task): boolean {
+    return this.canManageTasks(project, user) || task.author.id === user.id;
+  }
+
   private async areAssigneesActive(
     manager: EntityManager,
     projectId: string,
@@ -144,7 +148,7 @@ export class TaskService {
     uuid: string,
   ): Promise<UpdateResult> {
     const task = await this.getProjectTask(project.id, uuid, ['author']);
-    if (!this.canManageTasks(project, user) && task.author.id !== user.id) {
+    if (!this.canEditTask(project, user, task)) {
       throw new ForbiddenException('Cannot edit this task');
     }
 
@@ -180,11 +184,11 @@ export class TaskService {
     user: User,
     uuid: string,
   ): Promise<UpdateResult | false> {
-    const assignee =
+    const assigneeRole =
       newStatus === TaskStatusType.returned ? 'checker' : 'executor';
-    const task = await this.getProjectTask(project.id, uuid, [assignee]);
+    const task = await this.getProjectTask(project.id, uuid, [assigneeRole]);
     const canManage = this.canManageTasks(project, user);
-    if (!canManage && task[assignee].id !== user.id) {
+    if (!canManage && task[assigneeRole].id !== user.id) {
       throw new ForbiddenException('Cannot change this task status');
     }
 
@@ -192,12 +196,15 @@ export class TaskService {
       return false;
     }
 
+    const requiredAssignment = canManage
+      ? {}
+      : { [assigneeRole]: { id: user.id } };
     const result = await this.taskRepository.update(
       {
         id: uuid,
         project: { id: project.id },
         status: task.status,
-        ...(!canManage && { [assignee]: { id: user.id } }),
+        ...requiredAssignment,
       },
       {
         status: newStatus,

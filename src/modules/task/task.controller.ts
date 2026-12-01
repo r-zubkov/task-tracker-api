@@ -8,7 +8,6 @@ import {
   Put,
   Req,
   UseGuards,
-  UseInterceptors,
   ValidationPipe,
 } from '@nestjs/common';
 import { TaskService } from './task.service';
@@ -16,12 +15,11 @@ import { CreateTaskDto } from './dto/create-task.dto';
 import { UpdateTaskDto } from './dto/update-task.dto';
 import { UpdateTaskStatusDto } from './dto/update-task-status.dto';
 import { JwtAuthGuard } from '../../core/guards/jwt-auth.guard';
-import { ProjectInterceptor } from '../../core/interceptors/project.interceptor';
+import { ProjectAccessGuard } from '../../core/guards/project-access.guard';
 import type { ProjectRequest } from '../../core/interfaces/request.interface';
 
 @Controller('project/:projectId/task')
-@UseGuards(JwtAuthGuard)
-@UseInterceptors(ProjectInterceptor)
+@UseGuards(JwtAuthGuard, ProjectAccessGuard)
 export class TaskController {
   constructor(private readonly taskService: TaskService) {}
 

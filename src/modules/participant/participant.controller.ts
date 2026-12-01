@@ -6,11 +6,10 @@ import {
   Post,
   Req,
   UseGuards,
-  UseInterceptors,
   ValidationPipe,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../../core/guards/jwt-auth.guard';
-import { ProjectInterceptor } from '../../core/interceptors/project.interceptor';
+import { ProjectAccessGuard } from '../../core/guards/project-access.guard';
 import { ParticipantService } from './participant.service';
 import { Role } from '../../core/decorators/role.decorator';
 import { UserRole } from '../user/user.entity';
@@ -18,8 +17,7 @@ import { ProjectParticipantsDto } from './dto/project-participants.dto';
 import type { ProjectRequest } from '../../core/interfaces/request.interface';
 
 @Controller('projects/:projectId/participants')
-@UseGuards(JwtAuthGuard)
-@UseInterceptors(ProjectInterceptor)
+@UseGuards(JwtAuthGuard, ProjectAccessGuard)
 export class ParticipantController {
   constructor(private readonly participantService: ParticipantService) {}
 

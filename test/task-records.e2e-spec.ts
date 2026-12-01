@@ -26,6 +26,7 @@ describe.each([
     service: TaskCommentService,
     create: { text: 'Ready for review' },
     changes: { text: 'Reviewed', changeReason: 'Review completed' },
+    adminCanEdit: true,
   },
   {
     route: 'task-time',
@@ -34,10 +35,11 @@ describe.each([
     service: TaskTimeService,
     create: { timeSpent: 30, date: '2026-11-29 10:00:00' },
     changes: { timeSpent: 45, changeReason: 'Corrected duration' },
+    adminCanEdit: false,
   },
 ])(
   '$route within a project task (e2e)',
-  ({ route, entity, controller, service, create, changes }) => {
+  ({ route, entity, controller, service, create, changes, adminCanEdit }) => {
     let app: INestApplication;
     let currentUser: User;
     const owner = Object.assign(new User(), {
@@ -47,6 +49,10 @@ describe.each([
     const author = Object.assign(new User(), {
       id: randomUUID(),
       role: UserRole.user,
+    });
+    const admin = Object.assign(new User(), {
+      id: randomUUID(),
+      role: UserRole.admin,
     });
     const project = Object.assign(new Project(), { id: randomUUID(), owner });
     const otherProject = { id: randomUUID(), owner };
@@ -130,11 +136,20 @@ describe.each([
     });
 
     it('returns 404 when the project is unavailable to the requester', async () => {
-      const unavailableUrl = listUrl.replace(project.id, randomUUID());
-      await request(app.getHttpServer()).get(unavailableUrl).expect(404);
+      const unavailableProjectId = randomUUID();
+      const server = request(app.getHttpServer());
+      await server
+        .get(listUrl.replace(project.id, unavailableProjectId))
+        .expect(404);
+      await server
+        .put(recordUrl.replace(project.id, unavailableProjectId))
+        .send(changes)
+        .expect(404);
 
       expect(tasks.findOne).not.toHaveBeenCalled();
       expect(records.find).not.toHaveBeenCalled();
+      expect(records.findOne).not.toHaveBeenCalled();
+      expect(records.update).not.toHaveBeenCalled();
     });
 
     it('returns 404 when the task is outside the requested project', async () => {
@@ -160,6 +175,7 @@ describe.each([
       const outsideTaskUrl = recordUrl.replace(task.id, otherTaskId);
       const server = request(app.getHttpServer());
       await server.get(outsideTaskUrl).expect(404);
+      currentUser = admin;
       await server.put(outsideTaskUrl).send(changes).expect(404);
 
       expect(records.findOne).toHaveBeenCalledTimes(2);
@@ -168,6 +184,21 @@ describe.each([
           where: { id: record.id, task: { ...taskScope, id: otherTaskId } },
         }),
       );
+      expect(records.update).not.toHaveBeenCalled();
+    });
+
+    it('validates the task and record IDs before looking up an editable record', async () => {
+      const server = request(app.getHttpServer());
+      await server
+        .put(recordUrl.replace(task.id, 'invalid'))
+        .send(changes)
+        .expect(400);
+      await server
+        .put(recordUrl.replace(record.id, 'invalid'))
+        .send(changes)
+        .expect(400);
+
+      expect(records.findOne).not.toHaveBeenCalled();
       expect(records.update).not.toHaveBeenCalled();
     });
 
@@ -200,10 +231,28 @@ describe.each([
         .send({ ...changes, task: randomUUID(), author: owner.id })
         .expect(200);
 
+      expect(records.findOne).toHaveBeenCalledTimes(1);
       expect(records.update).toHaveBeenCalledWith(
         { id: record.id, task: { id: task.id }, author: { id: author.id } },
         changes,
       );
+    });
+
+    it('applies the administrator permission for editing another author’s record', async () => {
+      currentUser = admin;
+      await request(app.getHttpServer())
+        .put(recordUrl)
+        .send({ ...changes, author: admin.id })
+        .expect(adminCanEdit ? 200 : 403);
+
+      if (adminCanEdit) {
+        expect(records.update).toHaveBeenCalledWith(
+          { id: record.id, task: { id: task.id }, author: { id: author.id } },
+          changes,
+        );
+      } else {
+        expect(records.update).not.toHaveBeenCalled();
+      }
     });
 
     it('returns 404 when the authorized update matches no row', async () => {

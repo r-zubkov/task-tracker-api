@@ -232,6 +232,35 @@ describe('Project access (e2e)', () => {
     await server.get(`/projects/${projectId}/participants`).expect(status);
   });
 
+  it('rejects a malformed project ID with 400', async () => {
+    await request(app.getHttpServer())
+      .get('/projects/not-a-uuid/participants')
+      .expect(400, { statusCode: 400, message: 'Invalid UUID' });
+  });
+
+  it('checks project access before the administrator role on participant changes', async () => {
+    const server = request(app.getHttpServer());
+    for (const [projectId, status] of [
+      ['not-a-uuid', 400],
+      [otherProject, 404],
+      [memberProject, 403],
+    ] as const) {
+      const url = `/projects/${projectId}/participants`;
+      await server.post(url).expect(status);
+      await server.delete(url).expect(status);
+    }
+  });
+
+  it('enforces declared administrator roles on user and project routes', async () => {
+    const server = request(app.getHttpServer());
+    await server.get('/users').expect(403);
+    await server.post('/projects').send({}).expect(403);
+
+    currentUser = admin;
+    await server.get('/users').expect(200);
+    await server.post('/projects').send({}).expect(400);
+  });
+
   it('checks the member account in the database even after authentication', async () => {
     currentUser = suspendedUser;
     const server = request(app.getHttpServer());
