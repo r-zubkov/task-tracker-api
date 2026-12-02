@@ -37,6 +37,7 @@ export class TaskTimeService {
   }
 
   async getAll(projectId: string, taskId: string): Promise<TaskTime[]> {
+    // Return 404 for a missing task and an empty list for a task with no time entries.
     await this.taskService.getProjectTask(projectId, taskId);
     return this.taskTimeRepository.find({
       where: { task: { id: taskId, project: { id: projectId } } },

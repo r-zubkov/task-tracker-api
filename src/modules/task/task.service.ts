@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -143,7 +144,7 @@ export class TaskService {
         throw new BadRequestException(inactiveAssigneeMessage);
       }
 
-      return manager.update(
+      const result = await manager.update(
         Task,
         { id: uuid, project: { id: project.id } },
         {
@@ -151,6 +152,10 @@ export class TaskService {
           assignee: { id: assigneeId },
         },
       );
+      if (!result.affected) {
+        throw new NotFoundException('Task not found');
+      }
+      return result;
     });
   }
 
@@ -192,6 +197,12 @@ export class TaskService {
             : task.executedAt,
       },
     );
-    return result.affected ? result : false;
+    if (!result.affected) {
+      // The update can miss if the task disappeared or its status or assignee changed.
+      // This lookup throws 404 if the task is no longer in the project.
+      await this.getProjectTask(project.id, uuid);
+      throw new ConflictException('Task status or assignment has changed');
+    }
+    return result;
   }
 }

@@ -35,7 +35,7 @@ const { DatabaseSync } = jest.requireActual<{
   DatabaseSync: new (path: string) => {
     exec(sql: string): void;
     prepare(sql: string): {
-      run(...values: (number | string)[]): void;
+      run(...values: unknown[]): { changes: number };
       all(...values: unknown[]): object[];
     };
     close(): void;
@@ -152,14 +152,19 @@ describe('Project access (e2e)', () => {
     });
     await dataSource.buildMetadatas();
     const queryRunner = dataSource.createQueryRunner();
-    // Execute the MySQL driver's SELECTs against the in-memory fixtures.
+    // Execute the MySQL driver's queries against the in-memory fixtures.
     jest
       .spyOn(queryRunner, 'query')
       .mockImplementation((sql, parameters = []) => {
         const values = parameters.map((value: unknown) =>
           typeof value === 'boolean' ? Number(value) : value,
         );
-        const rows = db.prepare(sql).all(...values);
+        const statement = db.prepare(sql);
+        if (sql.startsWith('UPDATE ')) {
+          const { changes } = statement.run(...values);
+          return Promise.resolve({ affected: changes });
+        }
+        const rows = statement.all(...values);
         return Promise.resolve({ raw: rows, records: rows });
       });
 
@@ -259,6 +264,45 @@ describe('Project access (e2e)', () => {
     currentUser = admin;
     await server.get('/users').expect(200);
     await server.post('/projects').send({}).expect(400);
+  });
+
+  it('returns 404 when an administrator edits a missing user or project', async () => {
+    currentUser = admin;
+    const server = request(app.getHttpServer());
+    const missingId = randomUUID();
+
+    await server
+      .patch(`/users/${missingId}`)
+      .send({ firstName: 'First', lastName: 'Last' })
+      .expect(404);
+    await server
+      .patch(`/projects/${missingId}`)
+      .send({ name: 'New name' })
+      .expect(404);
+
+    await server
+      .patch(`/projects/${otherProject}`)
+      .send({ name: 'New name' })
+      .expect(200, { success: true, message: 'Entity successfully updated' });
+  });
+
+  it('distinguishes missing records from repeated user and project status changes', async () => {
+    currentUser = admin;
+    const server = request(app.getHttpServer());
+    const missingId = randomUUID();
+
+    await server.delete(`/users/${missingId}`).expect(404);
+    await server.post(`/users/${missingId}/activate`).expect(404);
+    await server.post(`/projects/${missingId}/suspend`).expect(404);
+    await server.post(`/projects/${missingId}/activate`).expect(404);
+
+    await server.delete(`/users/${otherMember.id}`).expect(200);
+    await server.delete(`/users/${otherMember.id}`).expect(400);
+    await server.post(`/users/${otherMember.id}/activate`).expect(201);
+
+    await server.post(`/projects/${otherProject}/suspend`).expect(201);
+    await server.post(`/projects/${otherProject}/suspend`).expect(400);
+    await server.post(`/projects/${otherProject}/activate`).expect(201);
   });
 
   it('checks the member account in the database even after authentication', async () => {

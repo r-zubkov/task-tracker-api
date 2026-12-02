@@ -316,6 +316,23 @@ describe('Project task routes (e2e)', () => {
     expect(repository.update.mock.lastCall?.[1]).not.toHaveProperty('status');
   });
 
+  it('returns 404 and rolls back when the task edit matches no row', async () => {
+    currentUser = author;
+    repository.update.mockResolvedValue({
+      affected: 0,
+      generatedMaps: [],
+      raw: [],
+    });
+
+    await request(app.getHttpServer()).put(taskUrl).send(changes).expect(404);
+
+    expect(repository.update).toHaveBeenCalledWith(
+      taskScope,
+      expect.objectContaining({ name: changes.name }),
+    );
+    expect(query).toHaveBeenLastCalledWith('ROLLBACK');
+  });
+
   it.each([
     {
       role: 'administrator',
@@ -395,4 +412,35 @@ describe('Project task routes (e2e)', () => {
       expect.objectContaining({ status: TaskStatusType.inWork }),
     );
   });
+
+  it.each([
+    { scenario: 'is gone', taskAfterUpdate: null, httpStatus: 404 },
+    {
+      scenario: 'has a different status',
+      taskAfterUpdate: { ...task, status: TaskStatusType.delayed },
+      httpStatus: 409,
+    },
+  ])(
+    'reports a failed status update when the task $scenario',
+    async ({ taskAfterUpdate, httpStatus }) => {
+      currentUser = assignee;
+      repository.findOne
+        .mockResolvedValueOnce(task)
+        .mockResolvedValueOnce(taskAfterUpdate);
+      repository.update.mockResolvedValue({
+        affected: 0,
+        generatedMaps: [],
+        raw: [],
+      });
+
+      await request(app.getHttpServer())
+        .post(`${taskUrl}/update-status`)
+        .send({ newStatus: TaskStatusType.inWork })
+        .expect(httpStatus);
+
+      expect(repository.findOne).toHaveBeenLastCalledWith(
+        expect.objectContaining({ where: taskScope }),
+      );
+    },
+  );
 });

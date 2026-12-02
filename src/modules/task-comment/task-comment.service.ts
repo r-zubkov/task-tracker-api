@@ -38,6 +38,7 @@ export class TaskCommentService {
   }
 
   async getAll(projectId: string, taskId: string): Promise<TaskComment[]> {
+    // Return 404 for a missing task and an empty list for a task with no comments.
     await this.taskService.getProjectTask(projectId, taskId);
     return this.taskCommentRepository.find({
       where: { task: { id: taskId, project: { id: projectId } } },

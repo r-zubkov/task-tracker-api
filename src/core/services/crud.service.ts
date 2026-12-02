@@ -1,7 +1,7 @@
 import { ObjectLiteral, Repository, SelectQueryBuilder } from 'typeorm';
 import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { User } from '../../modules/user/user.entity';
-import { HttpException, HttpStatus } from '@nestjs/common';
+import { HttpException, HttpStatus, NotFoundException } from '@nestjs/common';
 import {
   ApiActionResponse,
   ApiEntityResponse,
@@ -66,18 +66,21 @@ export abstract class CrudService<Entity extends ObjectLiteral> {
     entity: QueryDeepPartialEntity<Entity>,
     entityUUID: string,
   ): Promise<ApiActionResponse | HttpException> {
-    try {
-      const result = await this.repository.update(entityUUID, entity);
-      return ApiResponseHelper.successAction(
-        'Entity successfully updated',
-        result,
-      );
-    } catch {
-      throw new HttpException(
-        'An error occurred while updating entity',
-        HttpStatus.BAD_REQUEST,
-      );
+    const result = await this.repository
+      .update(entityUUID, entity)
+      .catch(() => {
+        throw new HttpException(
+          'An error occurred while updating entity',
+          HttpStatus.BAD_REQUEST,
+        );
+      });
+    if (!result.affected) {
+      throw new NotFoundException('Entity not found');
     }
+    return ApiResponseHelper.successAction(
+      'Entity successfully updated',
+      result,
+    );
   }
 
   protected async updateStatus(
@@ -87,29 +90,35 @@ export abstract class CrudService<Entity extends ObjectLiteral> {
     completedText: string,
     progressingText: string,
   ): Promise<ApiActionResponse | HttpException> {
-    const entity = await this.repository
-      .createQueryBuilder(this.entityAlias)
-      .where(`${this.entityAlias}.id = :uuid`, { uuid })
-      .andWhere(`${this.entityAlias}.isActive = :isActive`, {
-        isActive: !status.isActive,
-      })
-      .getOne();
+    const result = await this.repository
+      .createQueryBuilder()
+      .update()
+      .set(status)
+      .where({ id: uuid, isActive: !status.isActive })
+      .execute()
+      .catch(() => {
+        throw new HttpException(
+          `An error occurred while ${progressingText} ${entityName.toLowerCase()}`,
+          HttpStatus.BAD_REQUEST,
+        );
+      });
 
-    if (!entity) {
+    if (!result.affected) {
+      // The update matches no rows if the record is missing or already in the
+      // requested state. Check by ID alone to tell which happened.
+      const exists = await this.repository
+        .createQueryBuilder(this.entityAlias)
+        .where(`${this.entityAlias}.id = :uuid`, { uuid })
+        .getExists();
+      if (!exists) {
+        throw new NotFoundException(`${entityName} not found`);
+      }
       throw new HttpException('Invalid request', HttpStatus.BAD_REQUEST);
     }
 
-    try {
-      const result = await this.repository.update(uuid, status);
-      return ApiResponseHelper.successAction(
-        `${entityName} successfully ${completedText}`,
-        result,
-      );
-    } catch {
-      throw new HttpException(
-        `An error occurred while ${progressingText} ${entityName.toLowerCase()}`,
-        HttpStatus.BAD_REQUEST,
-      );
-    }
+    return ApiResponseHelper.successAction(
+      `${entityName} successfully ${completedText}`,
+      result,
+    );
   }
 }
