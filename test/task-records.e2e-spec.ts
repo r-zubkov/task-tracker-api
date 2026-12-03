@@ -2,6 +2,7 @@ import { ExecutionContext, INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
+import type { Server } from 'node:http';
 import request from 'supertest';
 import type { InsertResult } from 'typeorm';
 import { JwtAuthGuard } from '../src/core/guards/jwt-auth.guard';
@@ -45,7 +46,7 @@ describe.each([
 ])(
   '$route within a project task (e2e)',
   ({ route, entity, controller, service, create, changes, adminCanEdit }) => {
-    let app: INestApplication;
+    let app: INestApplication<Server>;
     let currentUser: User;
     const owner = Object.assign(new User(), {
       id: randomUUID(),

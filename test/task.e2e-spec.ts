@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { strict as assert } from 'node:assert';
 import { randomUUID } from 'node:crypto';
+import type { Server } from 'node:http';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import type {
@@ -46,7 +47,7 @@ const { DatabaseSync } = jest.requireActual<{
 }>('node:sqlite');
 
 describe('Project task routes (e2e)', () => {
-  let app: INestApplication;
+  let app: INestApplication<Server>;
   let currentUser: User;
   const db = new DatabaseSync(':memory:');
   const dataSource = new TaskTestDataSource({

@@ -8,6 +8,7 @@ import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { strict as assert } from 'node:assert';
 import { randomUUID } from 'node:crypto';
+import type { Server } from 'node:http';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { JwtAuthGuard } from '../src/core/guards/jwt-auth.guard';
@@ -44,7 +45,7 @@ const { DatabaseSync } = jest.requireActual<{
 }>('node:sqlite');
 
 describe('Project access (e2e)', () => {
-  let app: INestApplication;
+  let app: INestApplication<Server>;
   const db = new DatabaseSync(':memory:');
   const newUser = (role: UserRole) =>
     Object.assign(new User(), { id: randomUUID(), role, isActive: true });

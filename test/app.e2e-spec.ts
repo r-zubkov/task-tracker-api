@@ -4,12 +4,13 @@ import { Test } from '@nestjs/testing';
 import { getDataSourceToken, getRepositoryToken } from '@nestjs/typeorm';
 import { hashSync } from 'bcryptjs';
 import { strict as assert } from 'node:assert';
+import type { Server } from 'node:http';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { User, UserRole } from '../src/modules/user/user.entity';
 
 describe('AppModule (e2e)', () => {
-  let app: INestApplication;
+  let app: INestApplication<Server>;
   const authConfig: Partial<Record<string, string>> = {
     AUTH_SECRETKEY: 'test-secret',
     AUTH_EXPIRESIN: '60',
