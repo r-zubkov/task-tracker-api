@@ -49,7 +49,7 @@ export class User {
   declare lastName: string;
 
   @Column('date', { name: 'birth_date', nullable: true })
-  declare birthDate: Date | null;
+  declare birthDate: string | null;
 
   @Column('varchar', { length: 15, nullable: true })
   declare number: string | null;

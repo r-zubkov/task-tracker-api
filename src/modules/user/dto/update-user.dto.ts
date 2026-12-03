@@ -1,5 +1,6 @@
-import { IsDate, IsOptional, IsString, Length } from 'class-validator';
+import { IsOptional, IsString, Length } from 'class-validator';
 import { Expose } from 'class-transformer';
+import { IsDate } from '../../../core/decorators/date.decorator';
 
 export class UpdateUserDto {
   @IsString()
@@ -18,11 +19,10 @@ export class UpdateUserDto {
   @Expose()
   declare readonly lastName: string;
 
-  @IsString()
   @IsDate()
   @Expose()
   @IsOptional()
-  declare readonly birthDate?: string;
+  declare readonly birthDate?: string | null;
 
   @IsString()
   @Length(1, 15)

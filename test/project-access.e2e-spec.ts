@@ -336,6 +336,31 @@ describe('Project access (e2e)', () => {
     expect(response.body).not.toHaveProperty('entity.password');
   });
 
+  it('updates, validates and clears the profile birth date', async () => {
+    const url = `/users/${member.id}`;
+    const server = request(app.getHttpServer());
+    const profile = { firstName: 'Ada', lastName: 'Lovelace' };
+    const birthDate = '2000-02-29';
+
+    await server
+      .patch(url)
+      .send({ ...profile, birthDate })
+      .expect(200);
+    await server
+      .patch(url)
+      .send({ ...profile, birthDate: '2001-02-29' })
+      .expect(400);
+    const updated = await server.get(url).expect(200);
+    expect(updated.body).toHaveProperty('entity.birthDate', birthDate);
+
+    await server
+      .patch(url)
+      .send({ ...profile, birthDate: null })
+      .expect(200);
+    const cleared = await server.get(url).expect(200);
+    expect(cleared.body).toHaveProperty('entity.birthDate', null);
+  });
+
   it('returns the same denial for another member and an unknown user', async () => {
     const server = request(app.getHttpServer());
     const unknownId = randomUUID();

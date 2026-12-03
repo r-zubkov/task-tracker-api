@@ -10,6 +10,7 @@ import {
   Min,
 } from 'class-validator';
 import { Expose } from 'class-transformer';
+import { IsDateTime } from '../../../core/decorators/date.decorator';
 import { PriorityType } from '../task.entity';
 
 export class CreateTaskDto {
@@ -37,15 +38,13 @@ export class CreateTaskDto {
   @IsUUID()
   declare readonly assignee: string;
 
-  @IsString()
-  @Length(19, 19)
+  @IsDateTime()
   @Expose()
   @IsOptional()
-  declare readonly timeStart?: string;
+  declare readonly timeStart?: string | null;
 
-  @IsString()
-  @Length(19, 19)
+  @IsDateTime()
   @Expose()
   @IsOptional()
-  declare readonly timeEnd?: string;
+  declare readonly timeEnd?: string | null;
 }

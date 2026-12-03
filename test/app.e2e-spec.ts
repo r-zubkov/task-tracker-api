@@ -15,6 +15,10 @@ describe('AppModule (e2e)', () => {
     AUTH_EXPIRESIN: '60',
   };
   const credentials = { email: 'admin@example.com', password: '123456' };
+  const newUser = { ...credentials, firstName: 'Ada', lastName: 'Lovelace' };
+  const insertUser = jest
+    .fn()
+    .mockResolvedValue({ identifiers: [], generatedMaps: [], raw: [] });
   const admin = Object.assign(new User(), {
     email: credentials.email,
     password: hashSync(credentials.password, 4),
@@ -35,6 +39,7 @@ describe('AppModule (e2e)', () => {
       })
       .overrideProvider(getRepositoryToken(User))
       .useValue({
+        insert: insertUser,
         findOne: ({ where }: { where: Pick<User, 'email' | 'isActive'> }) =>
           Promise.resolve(
             where.email === admin.email && where.isActive === admin.isActive
@@ -62,6 +67,29 @@ describe('AppModule (e2e)', () => {
       .send({ email: 'invalid', password: '123456' })
       .expect(400);
   });
+
+  it('passes a valid leap-day birth date unchanged to the repository', async () => {
+    const birthDate = '2000-02-29';
+    await request(app.getHttpServer())
+      .post('/auth/sign-up')
+      .send({ ...newUser, birthDate })
+      .expect(201);
+
+    expect(insertUser).toHaveBeenLastCalledWith({ ...newUser, birthDate });
+  });
+
+  it.each(['2001-02-29', '2000-02-29T00:00:00.000Z'])(
+    'rejects invalid birth date %s at registration',
+    async (birthDate) => {
+      insertUser.mockClear();
+      await request(app.getHttpServer())
+        .post('/auth/sign-up')
+        .send({ ...newUser, birthDate })
+        .expect(400);
+
+      expect(insertUser).not.toHaveBeenCalled();
+    },
+  );
 
   it('requires authentication for GET /users', () => {
     return request(app.getHttpServer()).get('/users').expect(401);

@@ -1,20 +1,12 @@
-import {
-  IsInt,
-  IsOptional,
-  IsPositive,
-  IsString,
-  Length,
-  Max,
-  Min,
-} from 'class-validator';
+import { IsInt, IsOptional, IsPositive, Max, Min } from 'class-validator';
 import { Expose } from 'class-transformer';
+import { IsDate } from '../../../core/decorators/date.decorator';
 
 export class CreateTaskTimeDto {
-  @IsString()
-  @Length(19, 19)
+  @IsDate()
   @Expose()
   @IsOptional()
-  declare readonly date?: string;
+  declare readonly date?: string | null;
 
   @IsInt()
   @IsPositive()

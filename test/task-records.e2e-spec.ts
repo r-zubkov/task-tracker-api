@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
+import type { InsertResult } from 'typeorm';
 import { JwtAuthGuard } from '../src/core/guards/jwt-auth.guard';
 import type { AuthenticatedRequest } from '../src/core/interfaces/request.interface';
 import { Project } from '../src/modules/project/project.entity';
@@ -33,8 +34,12 @@ describe.each([
     entity: TaskTime,
     controller: TaskTimeController,
     service: TaskTimeService,
-    create: { timeSpent: 30, date: '2026-11-29 10:00:00' },
-    changes: { timeSpent: 45, changeReason: 'Corrected duration' },
+    create: { timeSpent: 30, date: '2026-11-29' },
+    changes: {
+      timeSpent: 45,
+      date: '2026-11-30',
+      changeReason: 'Corrected duration',
+    },
     adminCanEdit: false,
   },
 ])(
@@ -66,7 +71,7 @@ describe.each([
     const records = {
       find: jest.fn(),
       findOne: jest.fn(),
-      insert: jest.fn(),
+      insert: jest.fn<Promise<InsertResult>, [record: object]>(),
       update: jest.fn(),
     };
 
@@ -111,7 +116,11 @@ describe.each([
       tasks.findOne.mockResolvedValue(task);
       records.find.mockResolvedValue([record]);
       records.findOne.mockResolvedValue(record);
-      records.insert.mockResolvedValue({ identifiers: [{ id: record.id }] });
+      records.insert.mockResolvedValue({
+        identifiers: [{ id: record.id }],
+        generatedMaps: [],
+        raw: [],
+      });
       records.update.mockResolvedValue({ affected: 1 });
     });
 
@@ -210,6 +219,7 @@ describe.each([
 
       expect(records.insert).toHaveBeenCalledWith({
         ...create,
+        ...(create.date ? { date: new Date(create.date) } : {}),
         task: { id: task.id },
         author: { id: author.id },
       });
@@ -234,9 +244,52 @@ describe.each([
       expect(records.findOne).toHaveBeenCalledTimes(1);
       expect(records.update).toHaveBeenCalledWith(
         { id: record.id, task: { id: task.id }, author: { id: author.id } },
-        changes,
+        {
+          ...changes,
+          ...(changes.date ? { date: new Date(changes.date) } : {}),
+        },
       );
     });
+
+    if (route === 'task-time') {
+      it.each([
+        '',
+        '2026-02-30',
+        '2026-11-29T10:00:00Z',
+        '2026-11-29 10:00:00',
+      ])(
+        'rejects an invalid time entry date %j on creation and update',
+        async (date) => {
+          const server = request(app.getHttpServer());
+          await server
+            .post(listUrl)
+            .send({ ...create, date })
+            .expect(400);
+          await server
+            .put(recordUrl)
+            .send({ ...changes, date })
+            .expect(400);
+          expect(records.insert).not.toHaveBeenCalled();
+          expect(records.update).not.toHaveBeenCalled();
+        },
+      );
+
+      it('defaults the date on creation and retains it on update when omitted', async () => {
+        const server = request(app.getHttpServer());
+        await server.post(listUrl).send({ timeSpent: 30 }).expect(201);
+        const inserted = records.insert.mock.lastCall?.[0];
+        expect(inserted).toHaveProperty('date', expect.any(Date));
+
+        await server
+          .put(recordUrl)
+          .send({ timeSpent: 45, changeReason: 'Corrected duration' })
+          .expect(200);
+        expect(records.update).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ date: undefined }),
+        );
+      });
+    }
 
     it('applies the administrator permission for editing another author’s record', async () => {
       currentUser = admin;

@@ -316,6 +316,107 @@ describe('Project task routes (e2e)', () => {
     expect(repository.update.mock.lastCall?.[1]).not.toHaveProperty('status');
   });
 
+  it('converts task dates to Date objects and accepts an equal start and end', async () => {
+    currentUser = owner;
+    const timeStart = '2026-12-03T10:00:00Z';
+    const timeEnd = '2026-12-03T10:00:00.000Z';
+    const payload = { ...changes, timeStart, timeEnd };
+    const dates = {
+      timeStart: new Date(timeStart),
+      timeEnd: new Date(timeEnd),
+    };
+    const server = request(app.getHttpServer());
+
+    await server.post(tasksUrl).send(payload).expect(201);
+    expect(repository.insert).toHaveBeenCalledWith(
+      expect.objectContaining(dates),
+    );
+
+    await server.put(taskUrl).send(payload).expect(200);
+    expect(repository.update).toHaveBeenCalledWith(
+      taskScope,
+      expect.objectContaining(dates),
+    );
+  });
+
+  it.each([
+    { timeStart: '' },
+    { timeStart: '2026-02-29T10:00:00Z' },
+    { timeEnd: 'abcdefghijklmnopqrs' },
+    { timeEnd: '2026-12-03T24:00:00Z' },
+    { timeStart: '2026-12-03T11:00:00Z', timeEnd: '2026-12-03T10:00:00Z' },
+  ])(
+    'rejects invalid schedules on creation and update: %j',
+    async (schedule) => {
+      currentUser = owner;
+      const server = request(app.getHttpServer());
+      const payload = { ...changes, ...schedule };
+
+      await server.post(tasksUrl).send(payload).expect(400);
+      await server.put(taskUrl).send(payload).expect(400);
+      expect(repository.insert).not.toHaveBeenCalled();
+      expect(repository.update).not.toHaveBeenCalled();
+    },
+  );
+
+  it('validates a one-sided change against the saved schedule and can clear a bound', async () => {
+    currentUser = author;
+    const timeStart = '2026-12-03T10:00:00Z';
+    const timeEnd = '2026-12-03T11:00:00Z';
+    repository.findOne.mockResolvedValue({
+      ...task,
+      timeStart: new Date(timeStart),
+      timeEnd: new Date(timeEnd),
+    });
+    const server = request(app.getHttpServer());
+
+    await server
+      .put(taskUrl)
+      .send({ ...changes, timeStart: '2026-12-03T12:00:00Z' })
+      .expect(400);
+    await server
+      .put(taskUrl)
+      .send({ ...changes, timeEnd: '2026-12-03T09:00:00Z' })
+      .expect(400);
+    expect(repository.update).not.toHaveBeenCalled();
+
+    await server
+      .put(taskUrl)
+      .send({ ...changes, timeEnd: null })
+      .expect(200);
+    expect(repository.update).toHaveBeenCalledWith(
+      taskScope,
+      expect.objectContaining({ timeStart: undefined, timeEnd: null }),
+    );
+  });
+
+  it('guards the saved opposite bound in the SQL for a one-sided schedule change', async () => {
+    currentUser = author;
+    const timeStart = '2026-12-03T10:00:00Z';
+    repository.update.mockResolvedValue({
+      affected: 0,
+      generatedMaps: [],
+      raw: [],
+    });
+
+    await request(app.getHttpServer())
+      .put(taskUrl)
+      .send({ ...changes, timeStart })
+      .expect(409);
+
+    const write = repository.update.mock.lastCall;
+    if (!write) throw new Error('Expected the task update to be attempted');
+    const [scope, fields] = write;
+    const [sql, parameters] = dataSource
+      .createQueryBuilder()
+      .update(Task)
+      .set(fields)
+      .where(scope)
+      .getQueryAndParameters();
+    expect(sql).toContain('(`time_end` IS NULL OR `time_end` >= ?)');
+    expect(parameters).toContainEqual(new Date(timeStart));
+  });
+
   it('returns 404 and rolls back when the task edit matches no row', async () => {
     currentUser = author;
     repository.update.mockResolvedValue({

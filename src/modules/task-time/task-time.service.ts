@@ -53,7 +53,7 @@ export class TaskTimeService {
   ): Promise<InsertResult> {
     const task = await this.taskService.getProjectTask(projectId, taskId);
     return this.taskTimeRepository.insert({
-      date: date ?? new Date(),
+      date: typeof date === 'string' ? new Date(date) : new Date(),
       timeSpent,
       task: { id: task.id },
       author: { id: authorId },
@@ -74,7 +74,11 @@ export class TaskTimeService {
 
     const result = await this.taskTimeRepository.update(
       { id: entry.id, task: { id: entry.task.id }, author: { id: authorId } },
-      { date: date ?? undefined, timeSpent, changeReason },
+      {
+        date: typeof date === 'string' ? new Date(date) : undefined,
+        timeSpent,
+        changeReason,
+      },
     );
     if (!result.affected) {
       throw new NotFoundException('Time entry not found');

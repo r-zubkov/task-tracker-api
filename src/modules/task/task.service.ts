@@ -6,19 +6,31 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, InsertResult, Repository, UpdateResult } from 'typeorm';
+import {
+  EntityManager,
+  FindOptionsWhere,
+  InsertResult,
+  IsNull,
+  LessThanOrEqual,
+  MoreThanOrEqual,
+  Or,
+  Repository,
+  UpdateResult,
+} from 'typeorm';
 import { Task, TaskStatusType } from './task.entity';
 import { DateHelper } from '../../shared/helpers/date.helper';
 import { CreateTaskDto } from './dto/create-task.dto';
 import { UpdateTaskDto } from './dto/update-task.dto';
 import { UpdateTaskStatusDto } from './dto/update-task-status.dto';
 import { TaskFlowService } from './task-flow.service';
+import { isScheduleValid } from './task-schedule.helper';
 import { ProjectParticipant } from '../participant/project-participant.entity';
 import { Project } from '../project/project.entity';
 import { User } from '../user/user.entity';
 
 const inactiveAssigneeMessage =
   'Assignee must be an active member of this project';
+const invalidScheduleMessage = 'timeEnd must be on or after timeStart';
 
 @Injectable()
 export class TaskService {
@@ -110,7 +122,14 @@ export class TaskService {
       throw new ForbiddenException('Cannot create tasks in this project');
     }
 
-    const { assignee, ...fields } = task;
+    const { assignee, timeStart, timeEnd, ...fields } = task;
+    const start =
+      typeof timeStart === 'string' ? new Date(timeStart) : timeStart;
+    const end = typeof timeEnd === 'string' ? new Date(timeEnd) : timeEnd;
+    if (!isScheduleValid(start, end)) {
+      throw new BadRequestException(invalidScheduleMessage);
+    }
+
     const assigneeId = assignee.toLowerCase();
     return this.taskRepository.manager.transaction(async (manager) => {
       if (!(await this.isAssigneeActive(manager, project.id, assigneeId))) {
@@ -119,6 +138,8 @@ export class TaskService {
 
       return manager.insert(Task, {
         ...fields,
+        timeStart: start,
+        timeEnd: end,
         project: { id: project.id },
         author: { id: user.id },
         assignee: { id: assigneeId },
@@ -137,22 +158,49 @@ export class TaskService {
       throw new ForbiddenException('Cannot edit this task');
     }
 
-    const { assignee, ...fields } = changes;
+    const { assignee, timeStart, timeEnd, ...fields } = changes;
+    const start =
+      typeof timeStart === 'string' ? new Date(timeStart) : timeStart;
+    const end = typeof timeEnd === 'string' ? new Date(timeEnd) : timeEnd;
+    if (
+      (start !== undefined || end !== undefined) &&
+      !isScheduleValid(
+        start === undefined ? task.timeStart : start,
+        end === undefined ? task.timeEnd : end,
+      )
+    ) {
+      throw new BadRequestException(invalidScheduleMessage);
+    }
+
+    // Keep a one-sided change valid if another request edits the opposite bound.
+    const scope: FindOptionsWhere<Task> = {
+      id: uuid,
+      project: { id: project.id },
+    };
+    if (start && end === undefined) {
+      scope.timeEnd = Or(IsNull(), MoreThanOrEqual(start));
+    }
+    if (end && start === undefined) {
+      scope.timeStart = Or(IsNull(), LessThanOrEqual(end));
+    }
+
     const assigneeId = assignee.toLowerCase();
     return this.taskRepository.manager.transaction(async (manager) => {
       if (!(await this.isAssigneeActive(manager, project.id, assigneeId))) {
         throw new BadRequestException(inactiveAssigneeMessage);
       }
 
-      const result = await manager.update(
-        Task,
-        { id: uuid, project: { id: project.id } },
-        {
-          ...fields,
-          assignee: { id: assigneeId },
-        },
-      );
+      const result = await manager.update(Task, scope, {
+        ...fields,
+        timeStart: start,
+        timeEnd: end,
+        assignee: { id: assigneeId },
+      });
       if (!result.affected) {
+        if (scope.timeStart || scope.timeEnd) {
+          await this.getProjectTask(project.id, uuid);
+          throw new ConflictException('Task schedule has changed');
+        }
         throw new NotFoundException('Task not found');
       }
       return result;
