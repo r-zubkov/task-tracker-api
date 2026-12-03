@@ -1,8 +1,8 @@
 {
-  "name": "time-tracker",
+  "name": "task-tracker-api",
   "version": "0.2.0",
-  "description": "time tracker api",
-  "author": "github.com/insane-ray",
+  "description": "REST API for projects, tasks, and time tracking",
+  "author": "github.com/r-zubkov",
   "private": true,
   "license": "MIT",
   "scripts": {
