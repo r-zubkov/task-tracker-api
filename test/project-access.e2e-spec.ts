@@ -6,6 +6,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { strict as assert } from 'node:assert';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
@@ -152,10 +153,53 @@ describe('Project access (e2e)', () => {
     });
     await dataSource.buildMetadatas();
     const queryRunner = dataSource.createQueryRunner();
+    jest.spyOn(dataSource, 'createQueryRunner').mockReturnValue(queryRunner);
+    jest.spyOn(queryRunner, 'connect').mockResolvedValue(undefined);
+    jest.spyOn(queryRunner, 'release').mockResolvedValue(undefined);
+
+    const projectRepository = queryRunner.manager.getRepository(Project);
+    jest.spyOn(projectRepository, 'insert').mockImplementation((project) => {
+      assert(!Array.isArray(project) && typeof project.name === 'string');
+      const { name, owner } = project;
+      assert(typeof owner === 'object' && typeof owner.id === 'string');
+      const id = randomUUID();
+      db.prepare(
+        'INSERT INTO project (id, is_active, owner_id, name) VALUES (?, 1, ?, ?)',
+      ).run(id, owner.id, name);
+      return Promise.resolve({
+        identifiers: [{ id }],
+        generatedMaps: [{ id }],
+        raw: [],
+      });
+    });
+    jest
+      .spyOn(queryRunner.manager, 'save')
+      .mockImplementation((participant) => {
+        assert(participant instanceof ProjectParticipant);
+        db.prepare(
+          `INSERT INTO project_participant (project_id, user_id, is_active)
+         VALUES (?, ?, ?)
+         ON CONFLICT (project_id, user_id) DO UPDATE SET is_active = excluded.is_active`,
+        ).run(
+          participant.project.id,
+          participant.user.id,
+          Number(participant.isActive ?? true),
+        );
+        return Promise.resolve(participant);
+      });
+
     // Execute the MySQL driver's queries against the in-memory fixtures.
     jest
       .spyOn(queryRunner, 'query')
       .mockImplementation((sql, parameters = []) => {
+        if (
+          sql === 'START TRANSACTION' ||
+          sql === 'COMMIT' ||
+          sql === 'ROLLBACK'
+        ) {
+          db.exec(sql === 'START TRANSACTION' ? 'BEGIN' : sql);
+          return Promise.resolve();
+        }
         const values = parameters.map((value: unknown) =>
           typeof value === 'boolean' ? Number(value) : value,
         );
@@ -172,14 +216,16 @@ describe('Project access (e2e)', () => {
       controllers: [ProjectController, ParticipantController, UserController],
       providers: [
         ProjectService,
+        ParticipantService,
         UserService,
+        { provide: DataSource, useValue: dataSource },
         {
           provide: getRepositoryToken(Project),
-          useValue: queryRunner.manager.getRepository(Project),
+          useValue: projectRepository,
         },
         {
-          provide: ParticipantService,
-          useValue: { getAll: () => ({ success: true, entityList: [] }) },
+          provide: getRepositoryToken(ProjectParticipant),
+          useValue: queryRunner.manager.getRepository(ProjectParticipant),
         },
         {
           provide: getRepositoryToken(User),
@@ -235,6 +281,41 @@ describe('Project access (e2e)', () => {
     const server = request(app.getHttpServer());
     await server.get(`/projects/${projectId}`).expect(status);
     await server.get(`/projects/${projectId}/participants`).expect(status);
+  });
+
+  it('grants and immediately revokes access to a newly created project', async () => {
+    currentUser = admin;
+    const server = request(app.getHttpServer());
+    const name = 'Membership lifecycle';
+    const created = await server.post('/projects').send({ name }).expect(201);
+    const body: unknown = created.body;
+    expect(body).toHaveProperty('success', true);
+    assert(body && typeof body === 'object' && 'entity' in body);
+    const { entity } = body;
+    assert(entity && typeof entity === 'object' && 'id' in entity);
+    assert(typeof entity.id === 'string');
+    const projectUrl = `/projects/${entity.id}`;
+    const participantsUrl = `${projectUrl}/participants`;
+    const membership = { userIds: [member.id] };
+
+    currentUser = member;
+    await server.get(projectUrl).expect(404);
+
+    currentUser = admin;
+    await server.post(participantsUrl).send(membership).expect(201);
+
+    currentUser = member;
+    const project = await server.get(projectUrl).expect(200);
+    expect(project.body).toHaveProperty('entity.name', name);
+    const participants = await server.get(participantsUrl).expect(200);
+    expect(participants.body).toHaveProperty('entityList.0.id', member.id);
+
+    currentUser = admin;
+    await server.delete(participantsUrl).send(membership).expect(200);
+
+    currentUser = member;
+    await server.get(projectUrl).expect(404);
+    await server.get(participantsUrl).expect(404);
   });
 
   it('rejects a malformed project ID with 400', async () => {

@@ -73,7 +73,7 @@ describe('AppModule (e2e)', () => {
     await request(app.getHttpServer())
       .post('/auth/sign-up')
       .send({ ...newUser, birthDate })
-      .expect(201);
+      .expect(201, { success: true, message: 'User successfully registered' });
 
     expect(insertUser).toHaveBeenLastCalledWith({ ...newUser, birthDate });
   });
@@ -111,6 +111,16 @@ describe('AppModule (e2e)', () => {
 
     await server.get(`${taskUrl}/task-comment`).expect(401);
     await server.get(`${taskUrl}/task-time`).expect(401);
+  });
+
+  it.each([
+    { email: credentials.email, password: 'wrong-password' },
+    { email: 'unknown@example.com', password: credentials.password },
+  ])('rejects invalid credentials for $email', async (login) => {
+    await request(app.getHttpServer())
+      .post('/auth/sign-in')
+      .send(login)
+      .expect(401, { statusCode: 401, message: 'Invalid password or email' });
   });
 
   it('accepts a JWT issued by POST /auth/sign-in on GET /users', async () => {

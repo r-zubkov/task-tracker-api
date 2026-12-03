@@ -1,6 +1,7 @@
 import { ExecutionContext, INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { strict as assert } from 'node:assert';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
@@ -405,8 +406,9 @@ describe('Project task routes (e2e)', () => {
       .expect(409);
 
     const write = repository.update.mock.lastCall;
-    if (!write) throw new Error('Expected the task update to be attempted');
+    assert(write, 'Expected the task update to be attempted');
     const [scope, fields] = write;
+    assert(typeof scope === 'object' && 'id' in scope);
     const [sql, parameters] = dataSource
       .createQueryBuilder()
       .update(Task)

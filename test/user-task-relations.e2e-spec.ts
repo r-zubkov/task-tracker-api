@@ -1,3 +1,4 @@
+import { strict as assert } from 'node:assert';
 import { DataSource } from 'typeorm';
 import { createDatabaseOptions } from '../src/database/database-options';
 import { User } from '../src/modules/user/user.entity';
@@ -19,8 +20,10 @@ const { DatabaseSync } = jest.requireActual<{
 
 describe('User task relations', () => {
   it('loads separate collections for authored and assigned tasks', async () => {
+    const options = createDatabaseOptions();
+    assert(options.type === 'mysql');
     const dataSource = new UserTaskTestDataSource({
-      ...createDatabaseOptions(),
+      ...options,
       database: 'main',
       migrations: [],
     });
