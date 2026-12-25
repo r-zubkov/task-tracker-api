@@ -1,0 +1,40 @@
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DATABASE_NAME:-task_tracker}
+      MYSQL_USER: ${DATABASE_USER:-task_tracker}
+      MYSQL_PASSWORD: ${DATABASE_PASSWORD:?Set DATABASE_PASSWORD in src/env/database.env}
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - mysql-socket:/var/run/mysqld
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "--host=127.0.0.1", "--silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
+
+  api:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    env_file: src/env/auth.env
+    environment:
+      DATABASE_NAME: ${DATABASE_NAME:-task_tracker}
+      DATABASE_USER: ${DATABASE_USER:-task_tracker}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:?Set DATABASE_PASSWORD in src/env/database.env}
+      DATABASE_LOGGING: ${DATABASE_LOGGING:-}
+      DATABASE_SOCKET_PATH: /var/run/mysqld/mysqld.sock
+    volumes:
+      - mysql-socket:/var/run/mysqld:ro
+    ports:
+      - "127.0.0.1:3000:3000"
+
+volumes:
+  mysql-data:
+  mysql-socket:

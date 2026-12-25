@@ -82,7 +82,8 @@ npm run build
 ```
 
 See the setup guide for [database migrations](docs/quick-start.md#database-migrations)
-and [running the production build](docs/quick-start.md#production-build).
+and [running the production build](docs/quick-start.md#production-build). For a single-host
+deployment with MySQL, see [Docker Compose](docs/quick-start.md#docker-compose-on-one-host).
 
 ## Project structure
 

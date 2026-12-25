@@ -34,6 +34,10 @@ If you used the SQL above, only `DATABASE_PASSWORD` needs to change.
 | `DATABASE_PASSWORD` | The password you chose when creating the MySQL user |
 | `DATABASE_LOGGING` | Leave empty to disable query logging |
 
+For MySQL on the same Unix host, set `DATABASE_SOCKET_PATH` to the server's socket path
+(`SELECT @@socket;`) and grant access to the application user at `localhost`.
+For an existing MySQL server over TCP, use the [TLS settings](#mysql-over-tls).
+
 ### Authentication
 
 Copy [auth.env.example](../src/env/auth.env.example) to `auth.env`.
@@ -116,3 +120,26 @@ npm run build
 node node_modules/typeorm/cli.js migration:run -d dist/database/data-source.js
 npm run start:prod
 ```
+
+## Docker Compose on one host
+
+Copy and fill in the [database and authentication templates](#configuration). Compose creates
+MySQL and the application user using the database name, user, and password in `database.env`.
+Run the migrations in the API image, then start the services.
+
+```sh
+docker compose --env-file src/env/database.env run --rm --build api node node_modules/typeorm/cli.js migration:run -d dist/database/data-source.js
+docker compose --env-file src/env/database.env up -d
+```
+
+The API connects to MySQL through a Unix socket on a shared volume. The MySQL port stays inside
+the Compose network. The API listens on `127.0.0.1:3000` on the host.
+The MySQL data volume persists across container restarts. The image applies the database and user
+settings only when it initializes an empty data volume.
+
+## MySQL over TLS
+
+Set `DATABASE_SSL=true` and use a `DATABASE_HOST` DNS name that matches the server certificate.
+If the certificate is signed by a CA outside the Node.js trust store, set `DATABASE_SSL_CA_PATH`
+to the CA bundle from your database provider or administrator. Setting that path also enables TLS.
+When running the API in a container, mount the CA file read-only and use its path inside the container.
