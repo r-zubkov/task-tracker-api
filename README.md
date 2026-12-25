@@ -3,6 +3,8 @@
 REST API for projects, project membership, tasks, comments, and time tracking.
 Built with NestJS, TypeORM, and MySQL.
 
+[API routes](docs/api.md)
+
 ## Local setup
 
 Use Node.js 24.15 or a later 24.x release and create an empty MySQL database.

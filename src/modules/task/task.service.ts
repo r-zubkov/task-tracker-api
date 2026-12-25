@@ -99,19 +99,16 @@ export class TaskService {
     ]);
   }
 
-  async getAll(projectId: string): Promise<Task[]> {
+  async getAll(projectId: string, assigneeId?: string): Promise<Task[]> {
+    const where: FindOptionsWhere<Task> = { project: { id: projectId } };
+    if (assigneeId !== undefined) {
+      where.assignee = { id: assigneeId.toLowerCase() };
+    }
     return this.taskRepository.find({
-      where: { project: { id: projectId } },
+      where,
       relations: ['project', 'assignee', 'author'],
     });
   }
-
-  // TODO
-  // async getUserTasks(projectUuid: string, userUuid: string): Promise<Task[]> {
-  //   return this.taskRepository.find({
-  //     where: { project: { id: projectUuid }, assignee: { id: userUuid } },
-  //   });
-  // }
 
   async create(
     task: CreateTaskDto,

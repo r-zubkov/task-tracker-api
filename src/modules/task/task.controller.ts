@@ -6,6 +6,7 @@ import {
   ParseUUIDPipe,
   Post,
   Put,
+  Query,
   Req,
   UseGuards,
   ValidationPipe,
@@ -24,8 +25,11 @@ export class TaskController {
   constructor(private readonly taskService: TaskService) {}
 
   @Get()
-  getAll(@Req() { project }: ProjectRequest) {
-    return this.taskService.getAll(project.id);
+  getAll(
+    @Req() { project }: ProjectRequest,
+    @Query('assignee', new ParseUUIDPipe({ optional: true })) assignee?: string,
+  ) {
+    return this.taskService.getAll(project.id, assignee);
   }
 
   @Get(':uuid')
@@ -35,15 +39,6 @@ export class TaskController {
   ) {
     return this.taskService.get(project.id, uuid);
   }
-
-  // TODO
-  // @Get(':projectUuid/user-tasks/:userUuid')
-  // getTasksByUser(
-  //   @Param('projectUuid', ParseUUIDPipe) projectUuid: string,
-  //   @Param('userUuid', ParseUUIDPipe) userUuid: string
-  // ) {
-  //   return this.projectService.getUserTasks(projectUuid, userUuid);
-  // }
 
   @Post()
   create(

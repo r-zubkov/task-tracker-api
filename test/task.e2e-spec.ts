@@ -227,6 +227,52 @@ describe('Project task routes (e2e)', () => {
     );
   });
 
+  it('filters the task list by assignee within the verified project', async () => {
+    const response = await request(app.getHttpServer())
+      .get(tasksUrl)
+      .query({ assignee: assignee.id.toUpperCase() })
+      .expect(200);
+
+    expect(response.body).toMatchObject([{ id: task.id, assignee }]);
+    expect(repository.find).toHaveBeenCalledWith({
+      where: { project: { id: project.id }, assignee: { id: assignee.id } },
+      relations: ['project', 'assignee', 'author'],
+    });
+  });
+
+  it('returns an empty list when no tasks match the assignee', async () => {
+    repository.find.mockResolvedValue([]);
+
+    const response = await request(app.getHttpServer())
+      .get(tasksUrl)
+      .query({ assignee: otherProjectMember.id })
+      .expect(200);
+
+    expect(response.body).toEqual([]);
+  });
+
+  it.each([
+    { name: 'empty value', filter: '' },
+    { name: 'malformed UUID', filter: 'not-a-uuid' },
+    { name: 'multiple UUIDs', filter: [randomUUID(), randomUUID()] },
+  ])('rejects an invalid assignee filter with $name', async ({ filter }) => {
+    await request(app.getHttpServer())
+      .get(tasksUrl)
+      .query({ assignee: filter })
+      .expect(400);
+
+    expect(repository.find).not.toHaveBeenCalled();
+  });
+
+  it('requires access to the project when filtering by assignee', async () => {
+    await request(app.getHttpServer())
+      .get(`/project/${randomUUID()}/task`)
+      .query({ assignee: assignee.id })
+      .expect(404);
+
+    expect(repository.find).not.toHaveBeenCalled();
+  });
+
   it('returns 404 for a task absent from the project-scoped lookup', async () => {
     currentUser = owner;
     repository.findOne.mockResolvedValue(null);
