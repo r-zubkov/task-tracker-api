@@ -1,15 +1,63 @@
 # Task Tracker REST API
 
-The local base URL is `http://localhost:3000`. Send JSON request bodies with `Content-Type: application/json`. All routes except registration and sign-in require `Authorization: Bearer <accessToken>`.
+[First requests](#first-requests) · [Responses](#responses) · [Errors](#errors) · [Authentication](#authentication) · [Users](#users) · [Projects](#projects) · [Participants](#project-participants) · [Tasks](#tasks) · [Comments](#task-comments) · [Time entries](#task-time-entries)
 
-For project-scoped routes, a regular user needs an active membership in an active project. An administrator can access projects without membership, including suspended projects. Invalid UUIDs in path parameters return `400`. A missing or inaccessible project returns `404` on project-scoped reads.
+## Request conventions
+
+- The local base URL is `http://localhost:3000`. Send JSON bodies with `Content-Type: application/json`. The server strips fields outside the request DTO.
+- All routes except registration and sign-in require `Authorization: Bearer <accessToken>`. Replace path parameters such as `:projectId` with UUIDs.
+- Project and participant routes start with `/projects`. Task, comment, and time entry routes start with `/project` (singular).
+- **Project access** requires active membership in an active project for regular users. Administrators can access suspended projects and do not need membership. All participant, task, comment, and time entry routes check project access before the action-specific permissions listed below.
+
+## Responses
+
+Successful `POST` requests return `201`. Successful `GET`, `PATCH`, `PUT`, and `DELETE` requests return `200`. Check the [status transition result](#status-transitions) before treating a task status change as successful.
+
+| Route group | Response body |
+| --- | --- |
+| User profiles, project details, and lists of users, projects, or participants | `success: true` with `entity` for one record or `entityList` for a list. |
+| Authentication, user, project, and participant writes | `success: true` and `message`. Project creation also returns generated fields in `entity`. Sign-in adds `authToken`. |
+| Task, comment, and time entry reads, including the user time report | A single object for a detail request or an array for a list or report. |
+| Task, comment, and time entry writes | An insert result with `identifiers` or an update result with `affected`. Fetch the record to read its full state. A disallowed status transition can return `false`. |
+
+### Errors
+
+| Status | When to expect it |
+| --- | --- |
+| `400` | Invalid input, including a malformed UUID, an invalid schedule, or an assignee who is not an active member with an active account. Repeating an account or project state change also returns `400`. |
+| `401` | Missing, invalid, or expired token, invalid credentials, or an inactive account. |
+| `403` | The caller lacks permission for the action, such as adding participants to a project they can read. |
+| `404` | The record is missing or outside the requested scope. An inaccessible project returns `404` on project reads and on nested routes, including writes. |
+| `409` | A concurrent change conflicts with a task schedule or status update. Fetch the task again and review the change before retrying. |
+
+Validation errors can contain an array of messages. Other errors may have a single string. For example, invalid credentials return `401` with this body.
+
+```json
+{ "statusCode": 401, "message": "Invalid password or email" }
+```
 
 ## Authentication
 
 | Method and path | Request and result |
 | --- | --- |
-| `POST /auth/sign-up` | Register with `email`, `password`, `firstName`, and `lastName`. Optional profile fields are `middleName`, `birthDate`, `number`, and `description`. New accounts have the `user` role. |
-| `POST /auth/sign-in` | Send `email` and `password`. The response contains `authToken.accessToken` and `authToken.expiresIn`. Invalid credentials or an inactive account return `401`. |
+| `POST /auth/sign-up` | Register with `email`, `password`, `firstName`, and `lastName`. See [profile fields](#profile-fields) for optional fields. New accounts have the `user` role. Sign in separately to get a token. |
+| `POST /auth/sign-in` | Send `email` and `password`. Invalid credentials or an inactive account return `401`. |
+
+Both routes require a valid email address of 5–32 characters and a password of 5–20 characters. A sign-in request looks like this.
+
+```json
+{ "email": "alex@example.com", "password": "example-pass" }
+```
+
+The `201` response includes the token lifetime in seconds as a **string**. Use only the value of `authToken.accessToken` after `Bearer`.
+
+```json
+{
+  "success": true,
+  "message": "Success",
+  "authToken": { "accessToken": "<accessToken>", "expiresIn": "3600" }
+}
+```
 
 ## Users
 
@@ -17,12 +65,24 @@ For project-scoped routes, a regular user needs an active membership in an activ
 | --- | --- | --- |
 | `GET /users` | Administrator | List users in `entityList`. |
 | `GET /users/:uuid` | Account owner or administrator | Read a profile in `entity`. |
-| `GET /users/:userUuid/tracked-time` | Account owner or administrator | Return an array of tasks with time entries authored by the requested user, restricted to projects the caller can access. |
-| `PATCH /users/:userUUID` | Account owner or administrator | Requires `firstName` and `lastName`. Accepts optional `middleName`, `birthDate`, `number`, and `description`. |
+| `GET /users/:userUuid/tracked-time` | Account owner or administrator | Return tasks in accessible projects. Each task's `taskTrackedTime` contains only entries authored by the requested user. No matches return `[]`. |
+| `PATCH /users/:userUUID` | Account owner or administrator | Send both `firstName` and `lastName` even if only one changes. |
 | `DELETE /users/:uuid` | Administrator | Block the account. |
 | `POST /users/:uuid/activate` | Administrator | Reactivate the account. |
 
-Send `birthDate` as `YYYY-MM-DD`. Send `null` to clear it when updating a profile.
+Regular users receive `404` when reading another user's profile or time report, even if the account exists.
+
+### Profile fields
+
+These limits apply to registration and profile updates.
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `firstName`, `lastName` | Yes | 1–30 characters each |
+| `middleName` | No | 1–30 characters |
+| `birthDate` | No | `YYYY-MM-DD`. Send `null` to clear the date on update. |
+| `number` | No | String of 1–15 characters |
+| `description` | No | 1–500 characters |
 
 ## Projects
 
@@ -35,6 +95,8 @@ Send `birthDate` as `YYYY-MM-DD`. Send `null` to clear it when updating a profil
 | `POST /projects/:uuid/suspend` | Administrator | Suspend the project. |
 | `POST /projects/:uuid/activate` | Administrator | Reactivate the project. |
 
+Both creation and editing require a `name` of 1–50 characters. If supplied, `description` must contain 1–500 characters.
+
 ## Project participants
 
 | Method and path | Access | Request and result |
@@ -43,21 +105,68 @@ Send `birthDate` as `YYYY-MM-DD`. Send `null` to clear it when updating a profil
 | `POST /projects/:projectId/participants` | Administrator | Add or restore memberships for the submitted `userIds`. |
 | `DELETE /projects/:projectId/participants` | Administrator | Revoke memberships for the submitted `userIds`. |
 
-Both write routes take a JSON body with `userIds`, an array of 1–100 unique UUID v4 strings. The current implementation processes active accounts and skips other IDs. It returns `400` when the request contains no active accounts.
+Both `POST` and `DELETE` take a JSON body with `userIds`, an array of 1–100 unique UUID v4 strings. The server processes active accounts and skips other IDs. It returns `400` when the request contains no active accounts. Repeating an addition or removal leaves the membership unchanged.
+
+```json
+{ "userIds": ["e5cfca96-bc87-4d4a-9b6b-65933ccbdf8f"] }
+```
+
+For example, `GET /projects/:projectId/participants` could return the following list.
+
+```json
+{
+  "success": true,
+  "entityList": [
+    { "id": "e5cfca96-bc87-4d4a-9b6b-65933ccbdf8f", "firstName": "Alex", "lastName": "Lee" }
+  ]
+}
+```
 
 ## Tasks
 
 | Method and path | Access | Request and result |
 | --- | --- | --- |
 | `GET /project/:projectId/task` | Project access | List tasks as a JSON array. The optional `assignee` query parameter filters by a single user UUID within the requested project. |
-| `GET /project/:projectId/task/:uuid` | Project access | Read a task with its comments and time entries. |
+| `GET /project/:projectId/task/:uuid` | Project access | Read a task with `taskComments` and `taskTrackedTime`. |
 | `POST /project/:projectId/task` | Project owner or administrator | Create a task using the task fields below. |
 | `PUT /project/:projectId/task/:uuid` | Task author, project owner, or administrator | Update a task using the task fields below. |
 | `POST /project/:projectId/task/:uuid/update-status` | Project owner, administrator, or assigned user | Send `newStatus`. The assigned user cannot set `returned` unless they also have project owner or administrator access. |
 
 Omit `assignee` to list all tasks in the project. A valid UUID with no matching tasks returns `200` and `[]`. An empty, repeated, or invalid `assignee` returns `400` for an accessible project.
 
-Task creation and editing require `name`, `priority` (`low`, `regular`, or `high`), a positive integer `estimatedTime`, and `assignee`, the UUID of an active project member with an active account. The optional fields are `description`, `timeStart`, and `timeEnd`. Use UTC timestamps in `YYYY-MM-DDTHH:mm:ss[.SSS]Z` format. A `null` timestamp clears that schedule bound on update. When both bounds are set, `timeEnd` must be on or after `timeStart`.
+### Task fields
+
+The same fields are required for `POST` and `PUT`. New tasks start in `new`. Use the separate `update-status` route to change the status.
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `name` | Yes | 1–50 characters |
+| `priority` | Yes | `low`, `regular`, or `high` |
+| `estimatedTime` | Yes | Integer from 1 to 4294967295 |
+| `assignee` | Yes | UUID of an active project member with an active account |
+| `description` | No | 1–5000 characters |
+| `timeStart`, `timeEnd` | No | UTC timestamps in `YYYY-MM-DDTHH:mm:ss[.SSS]Z` format or `null` |
+
+For example, to create a task, send this body to `POST /project/:projectId/task` with an `assignee` from the project's participant list.
+
+```json
+{
+  "name": "Review the release notes",
+  "priority": "regular",
+  "estimatedTime": 60,
+  "assignee": "e5cfca96-bc87-4d4a-9b6b-65933ccbdf8f",
+  "timeStart": "2026-12-01T09:00:00Z",
+  "timeEnd": "2026-12-02T17:00:00Z"
+}
+```
+
+On update, omit a timestamp to keep it or send `null` to clear it. When both bounds are set, `timeEnd` must be on or after `timeStart`. Changing only one bound checks it against the saved value of the other. An invalid range returns `400`. If a concurrent edit makes the range invalid during the write, the server returns `409`.
+
+The API stores `estimatedTime` and `timeSpent` as integers without conversion. It does not specify a unit. Clients sharing a project should agree on a common unit.
+
+### Status transitions
+
+Send a body such as `{"newStatus":"in_work"}` to `POST /project/:projectId/task/:uuid/update-status`.
 
 | Current status | Allowed next statuses |
 | --- | --- |
@@ -68,7 +177,9 @@ Task creation and editing require `name`, `priority` (`low`, `regular`, or `high
 | `returned` | `in_work`, `rejected` |
 | `rejected` | None |
 
-For a disallowed transition with a valid `newStatus` and sufficient access, the current endpoint responds with `201` and body `false`. The stored status stays the same.
+**Check the response body even on `201`.** A successful transition returns an update result. An authorized request with a known status that the table disallows returns `201` with the JSON value `false` and leaves the status unchanged.
+
+An unknown `newStatus` returns `400`. Insufficient permission returns `403`. If the task's status changes or the caller loses the required assignment during the write, the server returns `409`. A task that has disappeared from the project returns `404`.
 
 ## Task comments
 
@@ -79,6 +190,12 @@ For a disallowed transition with a valid `newStatus` and sufficient access, the 
 | `POST /project/:projectId/task/:taskId/task-comment` | Project access | Add a comment with `text`. |
 | `PUT /project/:projectId/task/:taskId/task-comment/:uuid` | Comment author or administrator | Edit a comment with `text` and `changeReason`. |
 
+`text` must contain 1–1000 characters. Edits also require a `changeReason` of 1–150 characters.
+
+```json
+{ "text": "The release is scheduled for December 2.", "changeReason": "Corrected the release date" }
+```
+
 ## Task time entries
 
 | Method and path | Access | Request and result |
@@ -88,4 +205,76 @@ For a disallowed transition with a valid `newStatus` and sufficient access, the 
 | `POST /project/:projectId/task/:taskId/task-time` | Project access | Add an entry with a positive integer `timeSpent` and optional `date`. The server uses the current time if `date` is missing or `null`. |
 | `PUT /project/:projectId/task/:taskId/task-time/:uuid` | Time entry author | Edit an entry with `timeSpent`, `changeReason`, and optional `date`. The existing date is retained if `date` is missing or `null`. |
 
-Send a time entry `date` as `YYYY-MM-DD`. Comments and time entries are always scoped to the task in the requested project. A missing task returns `404`. An existing task with no comments or time entries returns `[]` for the corresponding list.
+`timeSpent` must be an integer from 1 to 4294967295. Use the same unit as [`estimatedTime`](#task-fields). Send `date` as `YYYY-MM-DD`. Edits require a `changeReason` of 1–150 characters. Only the author can edit an entry, even when the caller is an administrator.
+
+```json
+{ "timeSpent": 45, "date": "2026-12-01", "changeReason": "Excluded a break" }
+```
+
+### Empty lists and missing records
+
+Both comment and time entry routes check that the task belongs to the project and that each requested record belongs to the task. A missing or mismatched record returns `404`. An existing task with no comments or time entries returns `200` and `[]` for the corresponding list.
+
+## First requests
+
+[Start the local server](../README.md#quick-start), then open a second terminal. Choose your shell to register an account, sign in, and list its projects. If you already registered this email, skip the sign-up request.
+
+<details>
+<summary><strong>PowerShell</strong></summary>
+
+```powershell
+$api = 'http://localhost:3000'
+$login = @{ email = 'alex@example.com'; password = 'example-pass' }
+$registration = $login + @{ firstName = 'Alex'; lastName = 'Lee' }
+
+Invoke-RestMethod "$api/auth/sign-up" -Method Post -ContentType 'application/json' -Body ($registration | ConvertTo-Json)
+$session = Invoke-RestMethod "$api/auth/sign-in" -Method Post -ContentType 'application/json' -Body ($login | ConvertTo-Json)
+$headers = @{ Authorization = "Bearer $($session.authToken.accessToken)" }
+Invoke-RestMethod "$api/projects" -Headers $headers | ConvertTo-Json -Depth 10
+```
+
+</details>
+
+<details>
+<summary><strong>Bash or Zsh with curl</strong></summary>
+
+```sh
+api=http://localhost:3000
+curl -sS "$api/auth/sign-up" -H 'Content-Type: application/json' \
+  -d '{"email":"alex@example.com","password":"example-pass","firstName":"Alex","lastName":"Lee"}'
+
+token=$(curl -sS "$api/auth/sign-in" -H 'Content-Type: application/json' \
+  -d '{"email":"alex@example.com","password":"example-pass"}' \
+  | node -p "JSON.parse(require('node:fs').readFileSync(0, 'utf8')).authToken.accessToken")
+
+curl -sS "$api/projects" -H "Authorization: Bearer $token"
+```
+
+</details>
+
+**Expected result** — a new account has an empty project list.
+
+```json
+{ "success": true, "entityList": [] }
+```
+
+Keep this terminal open for the next step.
+
+### Create your first project
+
+Creating a project requires the `admin` role. On a fresh local database, follow the [local administrator setup](quick-start.md#local-administrator) after registration. Use the same terminal and token as above.
+
+**PowerShell**
+
+```powershell
+Invoke-RestMethod "$api/projects" -Method Post -Headers $headers -ContentType 'application/json' -Body '{"name":"Release planning"}'
+```
+
+**Bash or Zsh**
+
+```sh
+curl -sS "$api/projects" -H "Authorization: Bearer $token" \
+  -H 'Content-Type: application/json' -d '{"name":"Release planning"}'
+```
+
+Run `GET /projects` again to find the project ID. Use `GET /users` to find the assignee's ID, then [add them as a participant](#project-participants) before [creating a task](#task-fields). Even the project owner needs an active membership to be assigned a task.

@@ -1,70 +1,99 @@
 # Task Tracker API
 
-REST API for projects, project membership, tasks, comments, and time tracking.
-Built with NestJS, TypeORM, and MySQL.
+A REST API for teams to manage projects, assign tasks, and track time.
 
-[API routes](docs/api.md)
+## Features
 
-## Local setup
+- Create projects and manage who can access them.
+- Assign tasks, set priorities, and plan start and end dates.
+- Filter tasks by assignee and track progress from assignment to completion.
+- Discuss tasks in comments and record time spent on each task.
+- Review a team member’s time entries across projects.
 
-Use Node.js 24.15 or a later 24.x release and create an empty MySQL database.
-Set the `DATABASE_*` and `AUTH_*` environment variables, or configure these files.
+See the [API reference](docs/api.md) for permissions, request examples, and responses.
 
-- Copy `src/env/database.env.example` to `src/env/database.env` and enter the MySQL connection settings.
-- Copy `src/env/auth.env.example` to `src/env/auth.env`. Set `AUTH_SECRETKEY` to a random secret and `AUTH_EXPIRESIN` to the JWT lifetime in seconds.
+## Tech stack
 
-Run from the repository root.
+- `Node.js` and `TypeScript` in strict mode
+- `NestJS` for the REST API
+- `TypeORM` and `MySQL` for data storage and migrations
+- `Passport` and `JWT` for authentication
+
+### Development tools
+
+- `Jest` and `Supertest` for unit and integration tests
+- `ESLint` and `Prettier` for linting and formatting
+- `Husky` and `lint-staged` for pre-commit checks
+
+## Requirements
+
+- Node.js 24.15 or a later 24.x release
+- npm
+- MySQL
+
+## Quick start
+
+### 1. Install dependencies
+
+Run the following commands from the repository root.
 
 ```bash
 npm ci
+```
+
+### 2. Configure the API
+
+Create an empty MySQL database and copy the two configuration templates.
+
+- [src/env/database.env.example](src/env/database.env.example) → `src/env/database.env`
+- [src/env/auth.env.example](src/env/auth.env.example) → `src/env/auth.env`
+
+Enter your MySQL connection details in `database.env` and set `AUTH_SECRETKEY` to a random
+value in `auth.env`. The [setup guide](docs/quick-start.md) walks through both steps.
+
+### 3. Start the server
+
+```bash
 npm run typeorm -- migration:run
 npm run start:dev
 ```
 
-The API listens on `http://localhost:3000`.
+The API runs at `http://localhost:3000`. Open a second terminal to
+[register, sign in, and list your projects](docs/api.md#first-requests).
 
-## Database migrations
-
-If your development database uses an older baseline schema, start with an empty
-database and follow the local setup steps.
-
-### Adopt the baseline on an existing database
-
-Check the schema and migration history on a restored backup.
+## Development commands
 
 ```bash
-npm run typeorm -- schema:log
-npm run typeorm -- migration:show
-```
+# Unit tests
+npm test -- --runInBand
 
-Run `npm run typeorm -- migration:run --fake` only if the schema matches and
-the baseline is the only pending migration.
+# HTTP and integration tests
+npm run test:e2e -- --runInBand
 
-### Create and apply later migrations
+# Type checking
+npx tsc --noEmit --incremental false
 
-After changing entities, generate a migration against an up-to-date development
-database and review the generated SQL before applying it.
+# Linting and formatting checks
+npm run lint
+npm run format:check
 
-```bash
-npm run typeorm -- migration:generate src/database/migrations/DescribeChange
-npm run typeorm -- migration:run
-```
-
-The baseline rollback drops all six application tables and their data. Test it on
-a disposable database with `npm run typeorm -- migration:revert --transaction none`.
-MySQL commits DDL implicitly. After a failed baseline on a new database, recreate
-the empty database before retrying.
-
-## Run the production build
-
-```bash
+# Production build
 npm run build
-node node_modules/typeorm/cli.js migration:run -d dist/database/data-source.js
-npm run start:prod
 ```
 
-## Tests
+See the setup guide for [database migrations](docs/quick-start.md#database-migrations)
+and [running the production build](docs/quick-start.md#production-build).
 
-```bash
-npm run test:e2e
+## Project structure
+
+```text
+src/
+  core/       Shared guards, decorators, and services
+  database/   MySQL configuration and migrations
+  env/        Local configuration templates
+  modules/    Authentication, users, projects, participants, tasks, comments, and time entries
+  shared/     Date and response helpers
+  main.ts     Application entry point
+test/         HTTP and integration tests
+docs/         Setup guide and API reference
 ```
