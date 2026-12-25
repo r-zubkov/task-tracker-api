@@ -13,12 +13,11 @@ import {
 import { TaskTimeService } from './task-time.service';
 import { CreateTaskTimeDto } from './dto/create-task-time.dto';
 import { UpdateTaskTimeDto } from './dto/update-task-time.dto';
-import { JwtAuthGuard } from '../../core/guards/jwt-auth.guard';
 import { ProjectAccessGuard } from '../../core/guards/project-access.guard';
 import type { ProjectRequest } from '../../core/interfaces/request.interface';
 
 @Controller('project/:projectId/task/:taskId/task-time')
-@UseGuards(JwtAuthGuard, ProjectAccessGuard)
+@UseGuards(ProjectAccessGuard)
 export class TaskTimeController {
   constructor(private readonly taskTimeService: TaskTimeService) {}
 

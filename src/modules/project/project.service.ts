@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, SelectQueryBuilder } from 'typeorm';
 import { Project } from './project.entity';
 import { User } from '../user/user.entity';
+import { userSummarySelect } from '../user/user-summary';
 import { CreateUpdateProjectDto } from './dto/create-update-project.dto';
 import {
   ApiActionResponse,
@@ -40,7 +41,11 @@ export class ProjectService
       query.andWhere(`${this.entityAlias}.id = :id`, { id: uuid });
     }
 
-    return query.leftJoinAndSelect(`${this.entityAlias}.owner`, 'owner');
+    return query
+      .leftJoin(`${this.entityAlias}.owner`, 'owner')
+      .addSelect(
+        Object.keys(userSummarySelect).map((field) => `owner.${field}`),
+      );
   }
 
   buildProjectAccessQuery(user: User): SelectQueryBuilder<Project> {

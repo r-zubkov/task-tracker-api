@@ -9,6 +9,7 @@ import { TaskTime } from './task-time.entity';
 import { CreateTaskTimeDto } from './dto/create-task-time.dto';
 import { UpdateTaskTimeDto } from './dto/update-task-time.dto';
 import { TaskService } from '../task/task.service';
+import { userSummarySelect } from '../user/user-summary';
 
 @Injectable()
 export class TaskTimeService {
@@ -29,6 +30,7 @@ export class TaskTimeService {
         task: { id: taskId, project: { id: projectId } },
       },
       relations: ['author', 'task'],
+      select: { author: userSummarySelect },
     });
     if (!entry) {
       throw new NotFoundException('Time entry not found');
@@ -42,6 +44,7 @@ export class TaskTimeService {
     return this.taskTimeRepository.find({
       where: { task: { id: taskId, project: { id: projectId } } },
       relations: ['author', 'task'],
+      select: { author: userSummarySelect },
     });
   }
 

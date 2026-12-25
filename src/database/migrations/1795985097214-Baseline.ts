@@ -9,6 +9,7 @@ export class Baseline1795985097214 implements MigrationInterface {
       CREATE TABLE \`user\` (
         \`id\` varchar(36) NOT NULL,
         \`is_active\` tinyint NOT NULL DEFAULT 1,
+        \`token_version\` int UNSIGNED NOT NULL DEFAULT 0,
         \`email\` varchar(32) NOT NULL,
         \`password\` varchar(100) NOT NULL,
         \`role\` enum ('user', 'admin') NOT NULL DEFAULT 'user',

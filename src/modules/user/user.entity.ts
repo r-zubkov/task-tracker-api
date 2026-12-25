@@ -26,6 +26,15 @@ export class User {
   @Column({ name: 'is_active', default: true })
   declare isActive: boolean;
 
+  @Column('int', {
+    name: 'token_version',
+    unsigned: true,
+    default: 0,
+    select: false,
+  })
+  @Exclude()
+  declare tokenVersion: number;
+
   @Column({ length: 32, unique: true, nullable: false })
   declare email: string;
 

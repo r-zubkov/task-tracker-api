@@ -2,7 +2,6 @@ import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { UserService } from '../user/user.service';
 import { CreateUserDto } from '../user/dto/create-user.dto';
-import { JwtPayload } from './jwt.strategy';
 import { User } from '../user/user.entity';
 import { LoginUserDto } from '../user/dto/login-user.dto';
 import { ConfigService } from '@nestjs/config';
@@ -43,17 +42,19 @@ export class AuthService {
     });
   }
 
-  private _createToken({ email }: User): ApiAuthToken {
-    const user: JwtPayload = { email };
-    const accessToken = this.jwtService.sign(user);
+  private _createToken({ id, tokenVersion }: User): ApiAuthToken {
+    const accessToken = this.jwtService.sign({ sub: id, tokenVersion });
     return {
       expiresIn: this.configService.get<string>('AUTH_EXPIRESIN'),
       accessToken,
     };
   }
 
-  async validateUser(payload: JwtPayload): Promise<User> {
-    const user = await this.usersService.findByPayload(payload);
+  async validateUser(userId: string, tokenVersion: number): Promise<User> {
+    const user = await this.usersService.findActiveByToken(
+      userId,
+      tokenVersion,
+    );
     if (!user) {
       throw new HttpException('Invalid token', HttpStatus.UNAUTHORIZED);
     }

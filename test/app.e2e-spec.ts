@@ -1,5 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import { getDataSourceToken, getRepositoryToken } from '@nestjs/typeorm';
 import { hashSync } from 'bcryptjs';
@@ -21,11 +22,22 @@ describe('AppModule (e2e)', () => {
     .fn()
     .mockResolvedValue({ identifiers: [], generatedMaps: [], raw: [] });
   const admin = Object.assign(new User(), {
+    id: '5fa10166-e8c5-41a9-9565-061dcd715b7e',
     email: credentials.email,
     password: hashSync(credentials.password, 4),
     isActive: true,
     role: UserRole.admin,
+    tokenVersion: 0,
   });
+  const secondAdmin = Object.assign(new User(), {
+    id: 'eb8fe342-83b1-4572-8433-c5f98c3f985a',
+    email: 'operator@example.com',
+    password: admin.password,
+    isActive: true,
+    role: UserRole.admin,
+    tokenVersion: 0,
+  });
+  const accounts = [admin, secondAdmin];
 
   beforeAll(async () => {
     const moduleFixture = await Test.createTestingModule({
@@ -41,14 +53,53 @@ describe('AppModule (e2e)', () => {
       .overrideProvider(getRepositoryToken(User))
       .useValue({
         insert: insertUser,
-        findOne: ({ where }: { where: Pick<User, 'email' | 'isActive'> }) =>
+        findOne: ({
+          where,
+        }: {
+          where: {
+            id?: string;
+            email?: string;
+            isActive: boolean;
+            tokenVersion?: number;
+          };
+        }) =>
           Promise.resolve(
-            where.email === admin.email && where.isActive === admin.isActive
-              ? admin
-              : null,
+            accounts.find(
+              (user) =>
+                (where.id === user.id || where.email === user.email) &&
+                where.isActive === user.isActive &&
+                (where.tokenVersion === undefined ||
+                  where.tokenVersion === user.tokenVersion),
+            ) ?? null,
           ),
         createQueryBuilder: () => ({
           orderBy: () => ({ getMany: () => Promise.resolve([admin]) }),
+          update: () => ({
+            set: (changes: {
+              isActive: boolean;
+              tokenVersion?: () => string;
+            }) => ({
+              where: (where: { id: string; isActive: boolean }) => ({
+                execute: () => {
+                  const user = accounts.find(
+                    (account) =>
+                      account.id === where.id &&
+                      account.isActive === where.isActive,
+                  );
+                  assert(user);
+                  user.isActive = changes.isActive;
+                  if (changes.tokenVersion) {
+                    user.tokenVersion += 1;
+                  }
+                  return Promise.resolve({
+                    affected: 1,
+                    generatedMaps: [],
+                    raw: [],
+                  });
+                },
+              }),
+            }),
+          }),
         }),
       })
       .overrideProvider(ConfigService)
@@ -60,6 +111,12 @@ describe('AppModule (e2e)', () => {
 
   afterAll(async () => {
     await app?.close();
+  });
+
+  beforeEach(() => {
+    admin.role = UserRole.admin;
+    admin.isActive = true;
+    admin.tokenVersion = 0;
   });
 
   it('rejects an invalid email in POST /auth/sign-in', () => {
@@ -96,6 +153,12 @@ describe('AppModule (e2e)', () => {
     return request(app.getHttpServer()).get('/users').expect(401);
   });
 
+  it('requires authentication for projects and tasks without route-level JWT guards', async () => {
+    const server = request(app.getHttpServer());
+    await server.get('/projects').expect(401);
+    await server.get(`/project/${admin.id}/task`).expect(401);
+  });
+
   it('requires authentication for a user profile and time report', async () => {
     const userId = '5fa10166-e8c5-41a9-9565-061dcd715b7e';
     const server = request(app.getHttpServer());
@@ -124,13 +187,13 @@ describe('AppModule (e2e)', () => {
       .expect(401, { statusCode: 401, message: 'Invalid password or email' });
   });
 
-  it('accepts a JWT issued by POST /auth/sign-in on GET /users', async () => {
-    const signIn = await request(app.getHttpServer())
+  async function signIn(login = credentials) {
+    const response = await request(app.getHttpServer())
       .post('/auth/sign-in')
-      .send(credentials)
+      .send(login)
       .expect(201);
 
-    const signInBody: unknown = signIn.body;
+    const signInBody: unknown = response.body;
     assert(
       signInBody && typeof signInBody === 'object' && 'authToken' in signInBody,
     );
@@ -145,6 +208,17 @@ describe('AppModule (e2e)', () => {
       accessToken,
     });
 
+    return accessToken;
+  }
+
+  it('accepts a JWT issued by POST /auth/sign-in on GET /users', async () => {
+    const accessToken = await signIn();
+    expect(app.get(JwtService).decode(accessToken)).toMatchObject({
+      sub: admin.id,
+      tokenVersion: 0,
+    });
+    expect(app.get(JwtService).decode(accessToken)).not.toHaveProperty('email');
+
     const users = await request(app.getHttpServer())
       .get('/users')
       .set('Authorization', `Bearer ${accessToken}`)
@@ -152,7 +226,70 @@ describe('AppModule (e2e)', () => {
 
     const usersBody: unknown = users.body;
     expect(usersBody).toHaveProperty('entityList', [
-      { email: admin.email, isActive: true, role: UserRole.admin },
+      {
+        id: admin.id,
+        email: admin.email,
+        isActive: true,
+        role: UserRole.admin,
+      },
     ]);
+  });
+
+  it('checks the current role and account status on requests using an issued JWT', async () => {
+    const accessToken = await signIn();
+    const users = () =>
+      request(app.getHttpServer())
+        .get('/users')
+        .set('Authorization', `Bearer ${accessToken}`);
+
+    admin.role = UserRole.user;
+    await users().expect(403);
+    admin.isActive = false;
+    await users().expect(401);
+    await request(app.getHttpServer())
+      .post('/auth/sign-in')
+      .send(credentials)
+      .expect(401);
+  });
+
+  it('keeps tokens issued before a block revoked after reactivation', async () => {
+    const token = await signIn();
+    const operatorToken = await signIn({
+      email: secondAdmin.email,
+      password: credentials.password,
+    });
+    const server = request(app.getHttpServer());
+    const userUrl = `/users/${admin.id}`;
+    const users = (accessToken: string) =>
+      server.get('/users').auth(accessToken, { type: 'bearer' });
+
+    await users(token).expect(200);
+    await server
+      .delete(userUrl)
+      .auth(operatorToken, { type: 'bearer' })
+      .expect(200);
+    await users(token).expect(401);
+    await server
+      .post(`${userUrl}/activate`)
+      .auth(operatorToken, { type: 'bearer' })
+      .expect(201);
+    await users(token).expect(401);
+    await users(await signIn()).expect(200);
+  });
+
+  it('rejects expired tokens and tokens without the current token claims', async () => {
+    const jwt = app.get(JwtService);
+    const tokens = [
+      jwt.sign({ sub: admin.id, tokenVersion: 0 }, { expiresIn: -1 }),
+      jwt.sign({ sub: admin.id }),
+      jwt.sign({ email: admin.email }),
+    ];
+
+    for (const token of tokens) {
+      await request(app.getHttpServer())
+        .get('/users')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(401);
+    }
   });
 });

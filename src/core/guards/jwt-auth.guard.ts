@@ -1,25 +1,18 @@
-import {
-  ExecutionContext,
-  Injectable,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { ExecutionContext, Injectable } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { AuthGuard } from '@nestjs/passport';
+import { IS_PUBLIC } from '../decorators/public.decorator';
 
 @Injectable()
 export class JwtAuthGuard extends AuthGuard('jwt') {
-  canActivate(context: ExecutionContext) {
-    // Add your custom authentication logic here
-    // for example, call super.logIn(request) to establish a session.
-    return super.canActivate(context);
+  constructor(private readonly reflector: Reflector) {
+    super();
   }
 
-  handleRequest<TUser>(
-    err: Error | null | undefined,
-    user: TUser | false | null | undefined,
-  ): TUser {
-    if (err || !user) {
-      throw err || new UnauthorizedException();
+  canActivate(context: ExecutionContext) {
+    if (this.reflector.get<boolean>(IS_PUBLIC, context.getHandler())) {
+      return true;
     }
-    return user;
+    return super.canActivate(context);
   }
 }

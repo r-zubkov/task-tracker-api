@@ -8,19 +8,15 @@ import {
   Patch,
   Post,
   Req,
-  UseGuards,
   ValidationPipe,
 } from '@nestjs/common';
 import { UserService } from './user.service';
 import { UpdateUserDto } from './dto/update-user.dto';
-import { JwtAuthGuard } from '../../core/guards/jwt-auth.guard';
 import { Role } from '../../core/decorators/role.decorator';
 import { UserRole } from './user.entity';
-import { ProfileUpdate } from '../../core/decorators/profile-update.decorator';
 import type { AuthenticatedRequest } from '../../core/interfaces/request.interface';
 
 @Controller('users')
-@UseGuards(JwtAuthGuard)
 export class UserController {
   constructor(private readonly userService: UserService) {}
 
@@ -47,12 +43,12 @@ export class UserController {
   }
 
   @Patch(':userUUID')
-  @ProfileUpdate()
   update(
+    @Req() { user: actor }: AuthenticatedRequest,
     @Body(new ValidationPipe()) user: UpdateUserDto,
     @Param('userUUID', ParseUUIDPipe) uuid: string,
   ) {
-    return this.userService.update(user, uuid);
+    return this.userService.update(actor, user, uuid);
   }
 
   @Delete(':uuid')

@@ -1,11 +1,11 @@
 import { ExecutionContext, INestApplication } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import request from 'supertest';
 import type { InsertResult } from 'typeorm';
-import { JwtAuthGuard } from '../src/core/guards/jwt-auth.guard';
 import type { AuthenticatedRequest } from '../src/core/interfaces/request.interface';
 import { Project } from '../src/modules/project/project.entity';
 import { ProjectService } from '../src/modules/project/project.service';
@@ -80,6 +80,16 @@ describe.each([
       const moduleFixture = await Test.createTestingModule({
         controllers: [controller],
         providers: [
+          {
+            provide: APP_GUARD,
+            useValue: {
+              canActivate: (context: ExecutionContext) => {
+                context.switchToHttp().getRequest<AuthenticatedRequest>().user =
+                  currentUser;
+                return true;
+              },
+            },
+          },
           service,
           TaskService,
           TaskFlowService,
@@ -97,16 +107,7 @@ describe.each([
             },
           },
         ],
-      })
-        .overrideGuard(JwtAuthGuard)
-        .useValue({
-          canActivate: (context: ExecutionContext) => {
-            context.switchToHttp().getRequest<AuthenticatedRequest>().user =
-              currentUser;
-            return true;
-          },
-        })
-        .compile();
+      }).compile();
       app = moduleFixture.createNestApplication();
       await app.init();
     });

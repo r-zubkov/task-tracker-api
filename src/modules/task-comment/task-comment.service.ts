@@ -10,6 +10,7 @@ import { CreateTaskCommentDto } from './dto/create-task-comment.dto';
 import { UpdateTaskCommentDto } from './dto/update-task-comment.dto';
 import { TaskService } from '../task/task.service';
 import type { User } from '../user/user.entity';
+import { userSummarySelect } from '../user/user-summary';
 
 @Injectable()
 export class TaskCommentService {
@@ -30,6 +31,7 @@ export class TaskCommentService {
         task: { id: taskId, project: { id: projectId } },
       },
       relations: ['author', 'task'],
+      select: { author: userSummarySelect },
     });
     if (!comment) {
       throw new NotFoundException('Comment not found');
@@ -43,6 +45,7 @@ export class TaskCommentService {
     return this.taskCommentRepository.find({
       where: { task: { id: taskId, project: { id: projectId } } },
       relations: ['author', 'task'],
+      select: { author: userSummarySelect },
     });
   }
 

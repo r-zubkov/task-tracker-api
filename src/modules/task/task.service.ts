@@ -8,6 +8,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import {
   EntityManager,
+  FindOneOptions,
   FindOptionsWhere,
   InsertResult,
   IsNull,
@@ -27,6 +28,7 @@ import { isScheduleValid } from './task-schedule.helper';
 import { ProjectParticipant } from '../participant/project-participant.entity';
 import { Project } from '../project/project.entity';
 import { User } from '../user/user.entity';
+import { userSummarySelect } from '../user/user-summary';
 
 const inactiveAssigneeMessage =
   'Assignee must be an active member of this project';
@@ -44,10 +46,12 @@ export class TaskService {
     projectId: string,
     uuid: string,
     relations: string[] = [],
+    select?: FindOneOptions<Task>['select'],
   ): Promise<Task> {
     const task = await this.taskRepository.findOne({
       where: { id: uuid, project: { id: projectId } },
       relations,
+      select,
     });
     if (!task) {
       throw new NotFoundException('Task not found');
@@ -88,15 +92,40 @@ export class TaskService {
   }
 
   async get(projectId: string, uuid: string): Promise<Task> {
-    return this.getProjectTask(projectId, uuid, [
-      'project',
-      'assignee',
-      'author',
-      'taskComments',
-      'taskComments.author',
-      'taskTrackedTime',
-      'taskTrackedTime.author',
-    ]);
+    return this.getProjectTask(
+      projectId,
+      uuid,
+      [
+        'project',
+        'assignee',
+        'author',
+        'taskComments',
+        'taskComments.author',
+        'taskTrackedTime',
+        'taskTrackedTime.author',
+      ],
+      {
+        assignee: userSummarySelect,
+        author: userSummarySelect,
+        taskComments: {
+          id: true,
+          text: true,
+          changeReason: true,
+          createdAt: true,
+          updatedAt: true,
+          author: userSummarySelect,
+        },
+        taskTrackedTime: {
+          id: true,
+          date: true,
+          timeSpent: true,
+          changeReason: true,
+          createdAt: true,
+          updatedAt: true,
+          author: userSummarySelect,
+        },
+      },
+    );
   }
 
   async getAll(projectId: string, assigneeId?: string): Promise<Task[]> {
@@ -107,6 +136,7 @@ export class TaskService {
     return this.taskRepository.find({
       where,
       relations: ['project', 'assignee', 'author'],
+      select: { assignee: userSummarySelect, author: userSummarySelect },
     });
   }
 

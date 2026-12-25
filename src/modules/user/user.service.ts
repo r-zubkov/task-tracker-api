@@ -1,4 +1,5 @@
 import {
+  ForbiddenException,
   HttpException,
   HttpStatus,
   Injectable,
@@ -17,15 +18,12 @@ import {
   ApiListResponse,
 } from '../../shared/helpers/api-response.helper';
 import { CrudService } from '../../core/services/crud.service';
-import { CrudInterface } from '../../core/interfaces/crud.interface';
 import { ProjectService } from '../project/project.service';
 import { Task } from '../task/task.entity';
+import { userSummarySelect } from './user-summary';
 
 @Injectable()
-export class UserService
-  extends CrudService<User>
-  implements CrudInterface<[user: CreateUserDto], UpdateUserDto>
-{
+export class UserService extends CrudService<User> {
   protected entityAlias = 'user';
 
   constructor(
@@ -91,7 +89,10 @@ export class UserService
       .createQueryBuilder('task')
       .innerJoinAndSelect('task.taskTrackedTime', 'taskTrackedTime')
       .innerJoinAndSelect('task.project', 'project')
-      .innerJoinAndSelect('taskTrackedTime.author', 'author')
+      .innerJoin('taskTrackedTime.author', 'author')
+      .addSelect(
+        Object.keys(userSummarySelect).map((field) => `author.${field}`),
+      )
       .where('author.id = :trackedTimeUserId', { trackedTimeUserId: userId })
       .andWhere(`project.id IN (${accessibleProjects.getQuery()})`)
       .setParameters(accessibleProjects.getParameters())
@@ -99,9 +100,13 @@ export class UserService
   }
 
   private assertCanReadUserData(user: User, userId: string): void {
-    if (!user.isAdmin && user.id.toLowerCase() !== userId) {
+    if (!this.canAccessProfile(user, userId)) {
       throw new NotFoundException('User not found');
     }
+  }
+
+  private canAccessProfile(user: User, userId: string): boolean {
+    return user.isAdmin || user.id.toLowerCase() === userId;
   }
 
   async create(
@@ -111,16 +116,22 @@ export class UserService
   }
 
   async update(
+    actor: User,
     user: UpdateUserDto,
     userUUID: string,
   ): Promise<ApiActionResponse | HttpException> {
-    return this.updateEntity(user, userUUID);
+    const userId = userUUID.toLowerCase();
+    if (!this.canAccessProfile(actor, userId)) {
+      throw new ForbiddenException();
+    }
+
+    return this.updateEntity(user, userId);
   }
 
   async delete(uuid: string): Promise<ApiActionResponse | HttpException> {
     return this.updateStatus(
       uuid,
-      { isActive: false },
+      { isActive: false, tokenVersion: () => 'token_version + 1' },
       'User',
       'blocked',
       'blocking',
@@ -147,6 +158,7 @@ export class UserService
   async findByEmail({ email, password }: LoginUserDto): Promise<User> {
     const user = await this.repository.findOne({
       where: { email: email, isActive: true },
+      select: { id: true, password: true, tokenVersion: true },
     });
     const errMessage = 'Invalid password or email';
 
@@ -162,9 +174,12 @@ export class UserService
     return user;
   }
 
-  async findByPayload({ email }: Pick<User, 'email'>): Promise<User | null> {
-    return await this.repository.findOne({
-      where: { email: email, isActive: true },
+  async findActiveByToken(
+    id: string,
+    tokenVersion: number,
+  ): Promise<User | null> {
+    return this.repository.findOne({
+      where: { id, isActive: true, tokenVersion },
     });
   }
 

@@ -7,18 +7,15 @@ import {
   Patch,
   Post,
   Req,
-  UseGuards,
   ValidationPipe,
 } from '@nestjs/common';
 import { ProjectService } from './project.service';
 import { CreateUpdateProjectDto } from './dto/create-update-project.dto';
-import { JwtAuthGuard } from '../../core/guards/jwt-auth.guard';
 import { UserRole } from '../user/user.entity';
 import { Role } from '../../core/decorators/role.decorator';
 import type { AuthenticatedRequest } from '../../core/interfaces/request.interface';
 
 @Controller('projects')
-@UseGuards(JwtAuthGuard)
 export class ProjectController {
   constructor(private readonly projectService: ProjectService) {}
 

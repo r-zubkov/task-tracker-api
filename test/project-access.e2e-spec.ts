@@ -3,7 +3,7 @@ import {
   ExecutionContext,
   INestApplication,
 } from '@nestjs/common';
-import { Reflector } from '@nestjs/core';
+import { APP_GUARD, Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { strict as assert } from 'node:assert';
@@ -11,7 +11,6 @@ import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
-import { JwtAuthGuard } from '../src/core/guards/jwt-auth.guard';
 import type { AuthenticatedRequest } from '../src/core/interfaces/request.interface';
 import { ParticipantController } from '../src/modules/participant/participant.controller';
 import { ParticipantService } from '../src/modules/participant/participant.service';
@@ -20,8 +19,15 @@ import { ProjectController } from '../src/modules/project/project.controller';
 import { Project } from '../src/modules/project/project.entity';
 import { ProjectService } from '../src/modules/project/project.service';
 import { TaskComment } from '../src/modules/task-comment/task-comment.entity';
+import { TaskCommentController } from '../src/modules/task-comment/task-comment.controller';
+import { TaskCommentService } from '../src/modules/task-comment/task-comment.service';
 import { TaskTime } from '../src/modules/task-time/task-time.entity';
+import { TaskTimeController } from '../src/modules/task-time/task-time.controller';
+import { TaskTimeService } from '../src/modules/task-time/task-time.service';
+import { TaskController } from '../src/modules/task/task.controller';
 import { Task } from '../src/modules/task/task.entity';
+import { TaskFlowService } from '../src/modules/task/task-flow.service';
+import { TaskService } from '../src/modules/task/task.service';
 import { UserController } from '../src/modules/user/user.controller';
 import { User, UserRole } from '../src/modules/user/user.entity';
 import { UserService } from '../src/modules/user/user.service';
@@ -60,12 +66,14 @@ describe('Project access (e2e)', () => {
   const suspendedProject = randomUUID();
   const visibleTask = randomUUID();
   const visibleTime = randomUUID();
+  const visibleComment = randomUUID();
   const phone = '+79991234567';
 
   beforeAll(async () => {
     db.exec(`
       CREATE TABLE user (
         id TEXT PRIMARY KEY, is_active INTEGER, role TEXT, email TEXT,
+        token_version INTEGER NOT NULL DEFAULT 0,
         password TEXT, first_name TEXT, middle_name TEXT, last_name TEXT,
         birth_date TEXT, number TEXT, description TEXT, created TEXT, updated TEXT
       );
@@ -88,9 +96,14 @@ describe('Project access (e2e)', () => {
         id TEXT PRIMARY KEY, taskId TEXT, authorId TEXT, date TEXT,
         time_spent INTEGER, change_reason TEXT, created_at TEXT, updated_at TEXT
       );
+      CREATE TABLE task_comment (
+        id TEXT PRIMARY KEY, taskId TEXT, authorId TEXT, text TEXT,
+        change_reason TEXT, created_at TEXT, updated_at TEXT
+      );
     `);
     const insertUser = db.prepare(
-      'INSERT INTO user (id, is_active, role, number, password) VALUES (?, ?, ?, ?, ?)',
+      `INSERT INTO user (id, is_active, role, number, password, first_name, last_name)
+       VALUES (?, ?, ?, ?, ?, 'Ada', 'Lovelace')`,
     );
     for (const user of [member, otherMember, suspendedUser, admin]) {
       insertUser.run(
@@ -127,6 +140,14 @@ describe('Project access (e2e)', () => {
       'INSERT INTO task_time (id, taskId, authorId, time_spent) VALUES (?, ?, ?, ?)',
     );
     insertTask.run(visibleTask, memberProject);
+    db.prepare('UPDATE task SET authorId = ?, assigneeId = ? WHERE id = ?').run(
+      admin.id,
+      otherMember.id,
+      visibleTask,
+    );
+    db.prepare(
+      'INSERT INTO task_comment (id, taskId, authorId) VALUES (?, ?, ?)',
+    ).run(visibleComment, visibleTask, otherMember.id);
     insertTime.run(visibleTime, visibleTask, member.id, 15);
     insertTime.run(randomUUID(), visibleTask, otherMember.id, 30);
     insertTime.run(randomUUID(), visibleTask, suspendedUser.id, 45);
@@ -214,11 +235,32 @@ describe('Project access (e2e)', () => {
       });
 
     const moduleFixture = await Test.createTestingModule({
-      controllers: [ProjectController, ParticipantController, UserController],
+      controllers: [
+        ProjectController,
+        ParticipantController,
+        UserController,
+        TaskController,
+        TaskCommentController,
+        TaskTimeController,
+      ],
       providers: [
+        {
+          provide: APP_GUARD,
+          useValue: {
+            canActivate: (context: ExecutionContext) => {
+              context.switchToHttp().getRequest<AuthenticatedRequest>().user =
+                currentUser;
+              return true;
+            },
+          },
+        },
         ProjectService,
         ParticipantService,
         UserService,
+        TaskService,
+        TaskFlowService,
+        TaskCommentService,
+        TaskTimeService,
         { provide: DataSource, useValue: dataSource },
         {
           provide: getRepositoryToken(Project),
@@ -236,17 +278,16 @@ describe('Project access (e2e)', () => {
           provide: getRepositoryToken(Task),
           useValue: queryRunner.manager.getRepository(Task),
         },
-      ],
-    })
-      .overrideGuard(JwtAuthGuard)
-      .useValue({
-        canActivate: (context: ExecutionContext) => {
-          context.switchToHttp().getRequest<AuthenticatedRequest>().user =
-            currentUser;
-          return true;
+        {
+          provide: getRepositoryToken(TaskComment),
+          useValue: queryRunner.manager.getRepository(TaskComment),
         },
-      })
-      .compile();
+        {
+          provide: getRepositoryToken(TaskTime),
+          useValue: queryRunner.manager.getRepository(TaskTime),
+        },
+      ],
+    }).compile();
     app = moduleFixture.createNestApplication();
     app.useGlobalInterceptors(
       new ClassSerializerInterceptor(app.get(Reflector)),
@@ -271,6 +312,54 @@ describe('Project access (e2e)', () => {
     expect(response.body).toMatchObject({
       entityList: [{ id: memberProject }],
     });
+  });
+
+  it('returns only public user fields in project and task responses', async () => {
+    const server = request(app.getHttpServer());
+    const summary = (user: User) => ({
+      id: user.id,
+      firstName: 'Ada',
+      lastName: 'Lovelace',
+    });
+    const projects = await server.get('/projects').expect(200);
+    expect(projects.body).toHaveProperty('entityList.0.owner', summary(admin));
+    const project = await server.get(`/projects/${memberProject}`).expect(200);
+    expect(project.body).toHaveProperty('entity.owner', summary(admin));
+
+    const tasksUrl = `/project/${memberProject}/task`;
+    const taskUrl = `${tasksUrl}/${visibleTask}`;
+    const tasks = await server.get(tasksUrl).expect(200);
+    expect(tasks.body).toHaveProperty('0.assignee', summary(otherMember));
+    expect(tasks.body).toHaveProperty('0.author', summary(admin));
+    const task = await server.get(taskUrl).expect(200);
+    expect(task.body).toHaveProperty('assignee', summary(otherMember));
+    expect(task.body).toHaveProperty('author', summary(admin));
+    expect(task.body).toHaveProperty(
+      'taskComments.0.author',
+      summary(otherMember),
+    );
+    expect(task.body).toHaveProperty(
+      'taskTrackedTime',
+      expect.arrayContaining([
+        expect.objectContaining({ id: visibleTime, author: summary(member) }),
+      ]),
+    );
+
+    for (const [resource, id, author] of [
+      ['task-comment', visibleComment, otherMember],
+      ['task-time', visibleTime, member],
+    ] as const) {
+      const record = await server
+        .get(`${taskUrl}/${resource}/${id}`)
+        .expect(200);
+      expect(record.body).toHaveProperty('author', summary(author));
+      const records = await server.get(`${taskUrl}/${resource}`).expect(200);
+      expect(records.body).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id, author: summary(author) }),
+        ]),
+      );
+    }
   });
 
   it.each([
@@ -381,6 +470,11 @@ describe('Project access (e2e)', () => {
     await server.delete(`/users/${otherMember.id}`).expect(200);
     await server.delete(`/users/${otherMember.id}`).expect(400);
     await server.post(`/users/${otherMember.id}/activate`).expect(201);
+    expect(
+      db
+        .prepare('SELECT is_active, token_version FROM user WHERE id = ?')
+        .all(otherMember.id),
+    ).toEqual([{ is_active: 1, token_version: 1 }]);
 
     await server.post(`/projects/${otherProject}/suspend`).expect(201);
     await server.post(`/projects/${otherProject}/suspend`).expect(400);
@@ -419,7 +513,7 @@ describe('Project access (e2e)', () => {
   });
 
   it('updates, validates and clears the profile birth date', async () => {
-    const url = `/users/${member.id}`;
+    const url = `/users/${member.id.toUpperCase()}`;
     const server = request(app.getHttpServer());
     const profile = { firstName: 'Ada', lastName: 'Lovelace' };
     const birthDate = '2000-02-29';
@@ -441,6 +535,14 @@ describe('Project access (e2e)', () => {
       .expect(200);
     const cleared = await server.get(url).expect(200);
     expect(cleared.body).toHaveProperty('entity.birthDate', null);
+  });
+
+  it('rejects profile updates by another member and validates the UUID', async () => {
+    const server = request(app.getHttpServer());
+    const profile = { firstName: 'Ada', lastName: 'Lovelace' };
+
+    await server.patch(`/users/${otherMember.id}`).send(profile).expect(403);
+    await server.patch('/users/invalid').send(profile).expect(400);
   });
 
   it('returns the same denial for another member and an unknown user', async () => {
@@ -476,9 +578,11 @@ describe('Project access (e2e)', () => {
         ],
       },
     ]);
-    expect(response.body).not.toHaveProperty(
-      '0.taskTrackedTime.0.author.password',
-    );
+    expect(response.body).toHaveProperty('0.taskTrackedTime.0.author', {
+      id: member.id,
+      firstName: 'Ada',
+      lastName: 'Lovelace',
+    });
   });
 
   it('checks the active account in the report query', async () => {

@@ -20,6 +20,8 @@ Successful `POST` requests return `201`. Successful `GET`, `PATCH`, `PUT`, and `
 | Task, comment, and time entry reads, including the user time report | A single object for a detail request or an array for a list or report. |
 | Task, comment, and time entry writes | An insert result with `identifiers` or an update result with `affected`. Fetch the record to read its full state. A disallowed status transition can return `false`. |
 
+User objects nested in project, task, comment, time entry, and time report responses contain only `id`, `firstName`, and `lastName`. Use the user profile endpoint for additional profile fields when you have permission to read them.
+
 ### Errors
 
 | Status | When to expect it |
@@ -59,6 +61,8 @@ The `201` response includes the token lifetime in seconds as a **string**. Use o
 }
 ```
 
+The API checks the current account status, role, and token version on each request. Blocking an account revokes all access tokens issued to it. After reactivation, the user must sign in to obtain a new token. Revoked tokens return `401`, even before their expiration time.
+
 ## Users
 
 | Method and path | Access | Request and result |
@@ -67,10 +71,10 @@ The `201` response includes the token lifetime in seconds as a **string**. Use o
 | `GET /users/:uuid` | Account owner or administrator | Read a profile in `entity`. |
 | `GET /users/:userUuid/tracked-time` | Account owner or administrator | Return tasks in accessible projects. Each task's `taskTrackedTime` contains only entries authored by the requested user. No matches return `[]`. |
 | `PATCH /users/:userUUID` | Account owner or administrator | Send both `firstName` and `lastName` even if only one changes. |
-| `DELETE /users/:uuid` | Administrator | Block the account. |
-| `POST /users/:uuid/activate` | Administrator | Reactivate the account. |
+| `DELETE /users/:uuid` | Administrator | Block the account and revoke its access tokens. |
+| `POST /users/:uuid/activate` | Administrator | Reactivate the account so the user can sign in again. |
 
-Regular users receive `404` when reading another user's profile or time report, even if the account exists.
+Regular users receive `404` when reading another user's profile or time report, even if the account exists. An attempt to update another user's profile with valid input returns `403`. Profile routes accept UUIDs in either letter case.
 
 ### Profile fields
 

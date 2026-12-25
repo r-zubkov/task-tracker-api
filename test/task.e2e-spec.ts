@@ -1,4 +1,5 @@
 import { ExecutionContext, INestApplication } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { strict as assert } from 'node:assert';
@@ -12,7 +13,6 @@ import type {
   Repository,
   UpdateResult,
 } from 'typeorm';
-import { JwtAuthGuard } from '../src/core/guards/jwt-auth.guard';
 import type { AuthenticatedRequest } from '../src/core/interfaces/request.interface';
 import { ProjectParticipant } from '../src/modules/participant/project-participant.entity';
 import { Project } from '../src/modules/project/project.entity';
@@ -159,6 +159,16 @@ describe('Project task routes (e2e)', () => {
     const moduleFixture = await Test.createTestingModule({
       controllers: [TaskController],
       providers: [
+        {
+          provide: APP_GUARD,
+          useValue: {
+            canActivate: (context: ExecutionContext) => {
+              context.switchToHttp().getRequest<AuthenticatedRequest>().user =
+                currentUser;
+              return true;
+            },
+          },
+        },
         TaskService,
         TaskFlowService,
         { provide: getRepositoryToken(Task), useValue: repository },
@@ -170,16 +180,7 @@ describe('Project task routes (e2e)', () => {
           },
         },
       ],
-    })
-      .overrideGuard(JwtAuthGuard)
-      .useValue({
-        canActivate: (context: ExecutionContext) => {
-          context.switchToHttp().getRequest<AuthenticatedRequest>().user =
-            currentUser;
-          return true;
-        },
-      })
-      .compile();
+    }).compile();
     app = moduleFixture.createNestApplication();
     await app.init();
   });
@@ -234,10 +235,12 @@ describe('Project task routes (e2e)', () => {
       .expect(200);
 
     expect(response.body).toMatchObject([{ id: task.id, assignee }]);
-    expect(repository.find).toHaveBeenCalledWith({
-      where: { project: { id: project.id }, assignee: { id: assignee.id } },
-      relations: ['project', 'assignee', 'author'],
-    });
+    expect(repository.find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { project: { id: project.id }, assignee: { id: assignee.id } },
+        relations: ['project', 'assignee', 'author'],
+      }),
+    );
   });
 
   it('returns an empty list when no tasks match the assignee', async () => {
