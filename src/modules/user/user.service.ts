@@ -21,7 +21,10 @@ import {
 import { CrudService } from '../../core/services/crud.service';
 import { ProjectService } from '../project/project.service';
 import { Task } from '../task/task.entity';
+import { TaskTime } from '../task-time/task-time.entity';
 import { userSummarySelect } from './user-summary';
+
+type HistoricalTime = Pick<TaskTime, 'date' | 'timeSpent'>;
 
 @Injectable()
 export class UserService extends CrudService<User> {
@@ -79,25 +82,51 @@ export class UserService extends CrudService<User> {
     return this.getEntity(user, userId);
   }
 
-  async getTrackedTime(user: User, uuid: string): Promise<Task[]> {
+  async getTrackedTime(
+    user: User,
+    uuid: string,
+  ): Promise<(Task | { taskTrackedTime: HistoricalTime[] })[]> {
     const userId = uuid.toLowerCase();
     this.assertCanReadUserData(user, userId);
     const accessibleProjects =
       this.projectService.buildProjectAccessQuery(user);
     accessibleProjects.select(`${accessibleProjects.alias}.id`);
 
-    return this.taskRepository
+    const query = this.taskRepository
       .createQueryBuilder('task')
       .innerJoinAndSelect('task.taskTrackedTime', 'taskTrackedTime')
-      .innerJoinAndSelect('task.project', 'project')
+      .leftJoinAndSelect(
+        'task.project',
+        'project',
+        `project.id IN (${accessibleProjects.getQuery()})`,
+      )
       .innerJoin('taskTrackedTime.author', 'author')
       .addSelect(
         Object.keys(userSummarySelect).map((field) => `author.${field}`),
       )
       .where('author.id = :trackedTimeUserId', { trackedTimeUserId: userId })
-      .andWhere(`project.id IN (${accessibleProjects.getQuery()})`)
-      .setParameters(accessibleProjects.getParameters())
-      .getMany();
+      .setParameters(accessibleProjects.getParameters());
+
+    if (!user.isAdmin) {
+      query.andWhere('author.isActive = :activeAuthor', { activeAuthor: true });
+    }
+
+    const report: (Task | { taskTrackedTime: HistoricalTime[] })[] = [];
+    const historicalTime: HistoricalTime[] = [];
+    for (const task of await query.getMany()) {
+      if (task.project) {
+        report.push(task);
+        continue;
+      }
+
+      for (const { date, timeSpent } of task.taskTrackedTime) {
+        historicalTime.push({ date, timeSpent });
+      }
+    }
+    if (historicalTime.length) {
+      report.push({ taskTrackedTime: historicalTime });
+    }
+    return report;
   }
 
   private assertCanReadUserData(user: User, userId: string): void {

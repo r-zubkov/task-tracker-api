@@ -95,7 +95,8 @@ describe('Project access (e2e)', () => {
         started_at TEXT, executed_at TEXT, created_at TEXT, updated_at TEXT
       );
       CREATE TABLE task_time (
-        id TEXT PRIMARY KEY, taskId TEXT, authorId TEXT, date TEXT,
+        id TEXT PRIMARY KEY, taskId TEXT, authorId TEXT,
+        date TEXT DEFAULT '2025-01-02T00:00:00.000Z',
         time_spent INTEGER, change_reason TEXT, created_at TEXT, updated_at TEXT
       );
       CREATE TABLE task_comment (
@@ -332,6 +333,13 @@ describe('Project access (e2e)', () => {
         .expect(200);
       expect(report.body).toMatchObject([
         { id: visibleTask, startedAt: null, executedAt: null },
+        {
+          taskTrackedTime: [
+            { timeSpent: 15 },
+            { timeSpent: 15 },
+            { timeSpent: 15 },
+          ],
+        },
       ]);
 
       db.prepare(
@@ -499,9 +507,11 @@ describe('Project access (e2e)', () => {
       'INSERT INTO task (id, projectId, authorId, assigneeId, status) VALUES (?, ?, ?, ?, ?)',
     );
     insertTask.run(openId, otherProject, assignee.id, assignee.id, 'in_work');
-    db.prepare(
+    const insertTime = db.prepare(
       'INSERT INTO task_time (id, taskId, authorId, time_spent) VALUES (?, ?, ?, ?)',
-    ).run(randomUUID(), openId, assignee.id, 30);
+    );
+    insertTime.run(randomUUID(), openId, assignee.id, 30);
+    insertTime.run(randomUUID(), openId, assignee.id, 15);
     insertTask.run(
       completedId,
       otherProject,
@@ -541,7 +551,13 @@ describe('Project access (e2e)', () => {
       .get('/projects')
       .expect(200, { success: true, entityList: [] });
     await server.get(`/projects/${otherProject}`).expect(404);
-    await server.get(reportUrl).expect(200, []);
+    const afterRemoval = await server.get(reportUrl).expect(200);
+    const entries: unknown = expect.arrayContaining([
+      { date: '2025-01-02T00:00:00.000Z', timeSpent: 30 },
+      { date: '2025-01-02T00:00:00.000Z', timeSpent: 15 },
+    ]);
+    expect(afterRemoval.body).toEqual([{ taskTrackedTime: entries }]);
+    expect(afterRemoval.body).toHaveProperty('0.taskTrackedTime.length', 2);
     const denied = { statusCode: 404, message: 'Project not found' };
     for (const url of [
       participantsUrl,
@@ -796,11 +812,12 @@ describe('Project access (e2e)', () => {
     }
   });
 
-  it('returns only the requested user’s time in projects they can access', async () => {
+  it('includes all own time and hides details of inaccessible projects', async () => {
     const response = await request(app.getHttpServer())
       .get(`/users/${member.id.toUpperCase()}/tracked-time`)
       .expect(200);
 
+    const hiddenEntry = { date: '2025-01-02T00:00:00.000Z', timeSpent: 15 };
     expect(response.body).toMatchObject([
       {
         id: visibleTask,
@@ -813,7 +830,17 @@ describe('Project access (e2e)', () => {
           },
         ],
       },
+      {
+        taskTrackedTime: [
+          { timeSpent: 15 },
+          { timeSpent: 15 },
+          { timeSpent: 15 },
+        ],
+      },
     ]);
+    expect(response.body).toHaveProperty('1', {
+      taskTrackedTime: [hiddenEntry, hiddenEntry, hiddenEntry],
+    });
     expect(response.body).toHaveProperty('0.taskTrackedTime.0.author', {
       id: member.id,
       firstName: 'Ada',

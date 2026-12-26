@@ -70,7 +70,7 @@ The API checks the current account status, role, and token version on each reque
 | --- | --- | --- |
 | `GET /users` | Administrator | List users in `entityList`. |
 | `GET /users/:uuid` | Account owner or administrator | Read a profile in `entity`. |
-| `GET /users/:userUuid/tracked-time` | Account owner or administrator | Return tasks in accessible projects. Each task's `taskTrackedTime` contains only entries authored by the requested user. No matches return `[]`. |
+| `GET /users/:userUuid/tracked-time` | Account owner or administrator | Return all time entries authored by the requested user. See [Personal time report](#personal-time-report). No entries return `[]`. |
 | `PATCH /users/:userUUID` | Account owner or administrator | Update one or more [profile fields](#profile-fields). |
 | `DELETE /users/:uuid` | Administrator | Block the account and revoke its access tokens. |
 | `POST /users/:uuid/activate` | Administrator | Reactivate the account so the user can sign in again. |
@@ -80,6 +80,25 @@ Regular users receive `404` when reading another user's profile or time report, 
 An administrator can block their own account if another administrator is active. The server keeps at least one administrator active even when block requests run concurrently. An attempt to block the last active administrator returns `409` with `{"statusCode":409,"message":"Cannot block the last active administrator","error":"Conflict"}`. The account and its tokens remain valid.
 
 Blocking takes effect immediately and preserves task assignments. The project owner or an administrator can use `GET /project/:projectId/task?assignee=<userId>` to find the blocked user's tasks and reassign open tasks with `PUT /project/:projectId/task/:uuid`. The filter works even when the user has disappeared from the participant list.
+
+### Personal time report
+
+The report returns an array of tasks from projects the caller can access. Each task's `taskTrackedTime` contains only the requested user's entries. Administrators can see all projects, including suspended ones.
+
+For regular users, entries from inaccessible projects appear together in one final object. This includes time recorded before membership ended or a project was suspended. The object contains only `taskTrackedTime`, with one `date` and `timeSpent` pair per entry. Task and project details, identifiers and change reasons are omitted. Include these entries when calculating totals.
+
+For a user with entries only in inaccessible projects, the response can look like this.
+
+```json
+[
+  {
+    "taskTrackedTime": [
+      { "date": "2026-12-01T00:00:00.000Z", "timeSpent": 45 },
+      { "date": "2026-12-02T00:00:00.000Z", "timeSpent": 30 }
+    ]
+  }
+]
+```
 
 ### Profile fields
 
