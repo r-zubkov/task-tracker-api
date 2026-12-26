@@ -93,8 +93,9 @@ export abstract class CrudService<Entity extends ObjectLiteral> {
     entityName: string,
     completedText: string,
     progressingText: string,
+    repository = this.repository,
   ): Promise<ApiActionResponse | HttpException> {
-    const result = await this.repository
+    const result = await repository
       .createQueryBuilder()
       .update()
       .set(status)
@@ -110,7 +111,7 @@ export abstract class CrudService<Entity extends ObjectLiteral> {
     if (!result.affected) {
       // The update matches no rows if the record is missing or already in the
       // requested state. Check by ID alone to tell which happened.
-      const exists = await this.repository
+      const exists = await repository
         .createQueryBuilder(this.entityAlias)
         .where(`${this.entityAlias}.id = :uuid`, { uuid })
         .getExists();

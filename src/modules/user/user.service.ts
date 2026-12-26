@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   ForbiddenException,
   HttpException,
   HttpStatus,
@@ -6,7 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { User } from './user.entity';
+import { User, UserRole } from './user.entity';
 import { Repository, SelectQueryBuilder } from 'typeorm';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
@@ -129,13 +130,32 @@ export class UserService extends CrudService<User> {
   }
 
   async delete(uuid: string): Promise<ApiActionResponse | HttpException> {
-    return this.updateStatus(
-      uuid,
-      { isActive: false, tokenVersion: () => 'token_version + 1' },
-      'User',
-      'blocked',
-      'blocking',
-    );
+    const userId = uuid.toLowerCase();
+    return this.repository.manager.transaction(async (manager) => {
+      const users = manager.getRepository(User);
+      // Lock the same rows in ID order before either request can block an admin.
+      const admins = await users.find({
+        select: { id: true },
+        where: { role: UserRole.admin, isActive: true },
+        order: { id: 'ASC' },
+        take: 2,
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (admins.length === 1 && admins[0]?.id.toLowerCase() === userId) {
+        throw new ConflictException(
+          'Cannot block the last active administrator',
+        );
+      }
+
+      return this.updateStatus(
+        userId,
+        { isActive: false, tokenVersion: () => 'token_version + 1' },
+        'User',
+        'blocked',
+        'blocking',
+        users,
+      );
+    });
   }
 
   async restore(uuid: string): Promise<ApiActionResponse | HttpException> {

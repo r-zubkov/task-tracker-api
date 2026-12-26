@@ -52,6 +52,16 @@ describe('AppModule (e2e)', () => {
       })
       .overrideProvider(getRepositoryToken(User))
       .useValue({
+        manager: {
+          transaction: (run: (manager: object) => Promise<unknown>) =>
+            run({
+              getRepository: () => app.get<object>(getRepositoryToken(User)),
+            }),
+        },
+        find: () =>
+          Promise.resolve(
+            accounts.filter((user) => user.isAdmin && user.isActive),
+          ),
         insert: insertUser,
         findOne: ({
           where,
@@ -117,6 +127,7 @@ describe('AppModule (e2e)', () => {
     admin.role = UserRole.admin;
     admin.isActive = true;
     admin.tokenVersion = 0;
+    secondAdmin.isActive = true;
   });
 
   it('rejects an invalid email in POST /auth/sign-in', () => {
@@ -250,6 +261,33 @@ describe('AppModule (e2e)', () => {
       .post('/auth/sign-in')
       .send(credentials)
       .expect(401);
+  });
+
+  it('keeps the last active administrator signed in after a rejected self-block', async () => {
+    secondAdmin.isActive = false;
+    const token = await signIn();
+    const server = request(app.getHttpServer());
+
+    await server
+      .delete(`/users/${admin.id.toUpperCase()}`)
+      .auth(token, { type: 'bearer' })
+      .expect(409, {
+        statusCode: 409,
+        message: 'Cannot block the last active administrator',
+        error: 'Conflict',
+      });
+    await server.get('/users').auth(token, { type: 'bearer' }).expect(200);
+  });
+
+  it('allows self-blocking when another administrator is active', async () => {
+    const token = await signIn();
+    const server = request(app.getHttpServer());
+
+    await server
+      .delete(`/users/${admin.id}`)
+      .auth(token, { type: 'bearer' })
+      .expect(200, { success: true, message: 'User successfully blocked' });
+    await server.get('/users').auth(token, { type: 'bearer' }).expect(401);
   });
 
   it('keeps tokens issued before a block revoked after reactivation', async () => {

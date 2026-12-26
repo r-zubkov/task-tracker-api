@@ -31,7 +31,7 @@ User objects nested in project, task, comment, time entry, and time report respo
 | `401` | Missing, invalid, or expired token, invalid credentials, or an inactive account. |
 | `403` | The caller lacks permission for the action, such as adding participants to a project they can read. |
 | `404` | The record is missing or outside the requested scope. An inaccessible project returns `404` on project reads and on nested routes, including writes. |
-| `409` | The requested [status transition](#status-transitions) is disallowed, a client tried to reassign a closed task, or a concurrent change conflicts with a task update. |
+| `409` | A request would block the last active administrator, a [status transition](#status-transitions) is disallowed, a client tried to reassign a closed task, or a concurrent change conflicts with a task update. |
 
 Validation errors can contain an array of messages. Other errors may have a single string. For example, invalid credentials return `401` with this body.
 
@@ -76,6 +76,8 @@ The API checks the current account status, role, and token version on each reque
 | `POST /users/:uuid/activate` | Administrator | Reactivate the account so the user can sign in again. |
 
 Regular users receive `404` when reading another user's profile or time report, even if the account exists. An attempt to update another user's profile with valid input returns `403`. Profile routes accept UUIDs in either letter case.
+
+An administrator can block their own account if another administrator is active. The server keeps at least one administrator active even when block requests run concurrently. An attempt to block the last active administrator returns `409` with `{"statusCode":409,"message":"Cannot block the last active administrator","error":"Conflict"}`. The account and its tokens remain valid.
 
 Blocking takes effect immediately and preserves task assignments. The project owner or an administrator can use `GET /project/:projectId/task?assignee=<userId>` to find the blocked user's tasks and reassign open tasks with `PUT /project/:projectId/task/:uuid`. The filter works even when the user has disappeared from the participant list.
 
