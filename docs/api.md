@@ -46,7 +46,15 @@ Validation errors can contain an array of messages. Other errors may have a sing
 | `POST /auth/sign-up` | Register with `email`, `password`, `firstName`, and `lastName`. See [profile fields](#profile-fields) for optional fields. New accounts have the `user` role. Sign in separately to get a token. |
 | `POST /auth/sign-in` | Send `email` and `password`. Invalid credentials or an inactive account return `401`. |
 
-Both routes require a valid email address of 5–32 characters and a password of 5–20 characters. A sign-in request looks like this.
+Both routes require a valid email address of 5–32 characters and a password of 5–20 characters.
+
+Example request for `POST /auth/sign-up`
+
+```json
+{ "email": "alex@example.com", "password": "example-pass", "firstName": "Alex", "lastName": "Lee" }
+```
+
+Example request for `POST /auth/sign-in`
 
 ```json
 { "email": "alex@example.com", "password": "example-pass" }
@@ -72,8 +80,14 @@ The API checks the current account status, role, and token version on each reque
 | `GET /users/:uuid` | Account owner or administrator | Read a profile in `entity`. |
 | `GET /users/:userUuid/tracked-time` | Account owner or administrator | Return all time entries authored by the requested user. See [Personal time report](#personal-time-report). No entries return `[]`. |
 | `PATCH /users/:userUUID` | Account owner or administrator | Update one or more [profile fields](#profile-fields). |
+| `POST /users/:uuid/promote` | Administrator | Grant the `admin` role to an active account. Send the user's UUID in the path with an empty body. |
 | `DELETE /users/:uuid` | Administrator | Block the account and revoke its access tokens. |
 | `POST /users/:uuid/activate` | Administrator | Reactivate the account so the user can sign in again. |
+
+Promotion returns `201` with `{"success":true,"message":"User is an administrator"}`, including on repeat requests.
+The new role takes effect on the next request with the user's existing token. An invalid UUID returns `400`,
+an unauthenticated request returns `401`, a regular user receives `403`, and an unknown UUID returns `404`.
+For a blocked account, the API returns `409` with `{"statusCode":409,"message":"Cannot promote a blocked user","error":"Conflict"}`.
 
 Regular users receive `404` when reading another user's profile or time report, even if the account exists. An attempt to update another user's profile with valid input returns `403`. Profile routes accept UUIDs in either letter case.
 
@@ -139,7 +153,7 @@ On `POST`, every account must also be active. A blocked account triggers the sam
 
 On `DELETE`, administrators can revoke membership for a blocked account. Activating the account later does not restore that membership. Success returns `200` with `{"success":true,"message":"Participants successfully deleted"}`. Repeating either operation succeeds when all accounts meet the same requirements.
 
-Removing a regular member immediately revokes access to the project, its tasks, comments, and time entries. Direct requests return `404`, even for tasks the former member authored or was assigned. The project also disappears from their project list and time report. Administrators retain access through their role.
+Removing a regular member immediately revokes access to the project, its tasks, comments, and time entries. Direct requests return `404`, even for tasks the former member authored or was assigned. The project disappears from their project list. Their [personal time report](#personal-time-report) still includes the date and duration of every entry they recorded there. Administrators retain access through their role.
 
 All assignments stay in place. Anyone with project access can view the tasks and filter the [task list](#tasks) by the former member's UUID. The project owner, an administrator, or the task author with project access can edit the task and keep its current assignee.
 
@@ -271,7 +285,7 @@ Both comment and time entry routes check that the task belongs to the project an
 
 ## First requests
 
-[Start the local server](../README.md#quick-start), then open a second terminal. Choose your shell to register an account, sign in, and list its projects. If you already registered this email, skip the sign-up request.
+[Start the local server](../README.md#quick-start), then open a second terminal. Replace the sample email and password with the credentials you entered during [administrator setup](quick-start.md#first-administrator). Sign in and list your projects.
 
 <details>
 <summary><strong>PowerShell</strong></summary>
@@ -279,9 +293,6 @@ Both comment and time entry routes check that the task belongs to the project an
 ```powershell
 $api = 'http://localhost:3000'
 $login = @{ email = 'alex@example.com'; password = 'example-pass' }
-$registration = $login + @{ firstName = 'Alex'; lastName = 'Lee' }
-
-Invoke-RestMethod "$api/auth/sign-up" -Method Post -ContentType 'application/json' -Body ($registration | ConvertTo-Json)
 $session = Invoke-RestMethod "$api/auth/sign-in" -Method Post -ContentType 'application/json' -Body ($login | ConvertTo-Json)
 $headers = @{ Authorization = "Bearer $($session.authToken.accessToken)" }
 Invoke-RestMethod "$api/projects" -Headers $headers | ConvertTo-Json -Depth 10
@@ -294,9 +305,6 @@ Invoke-RestMethod "$api/projects" -Headers $headers | ConvertTo-Json -Depth 10
 
 ```sh
 api=http://localhost:3000
-curl -sS "$api/auth/sign-up" -H 'Content-Type: application/json' \
-  -d '{"email":"alex@example.com","password":"example-pass","firstName":"Alex","lastName":"Lee"}'
-
 token=$(curl -sS "$api/auth/sign-in" -H 'Content-Type: application/json' \
   -d '{"email":"alex@example.com","password":"example-pass"}' \
   | node -p "JSON.parse(require('node:fs').readFileSync(0, 'utf8')).authToken.accessToken")
@@ -316,7 +324,7 @@ Keep this terminal open for the next step.
 
 ### Create your first project
 
-Creating a project requires the `admin` role. On a fresh local database, follow the [local administrator setup](quick-start.md#local-administrator) after registration. Use the same terminal and token as above.
+Creating a project requires the `admin` role. Use the same terminal and token as above.
 
 **PowerShell**
 

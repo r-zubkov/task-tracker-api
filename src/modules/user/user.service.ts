@@ -17,6 +17,7 @@ import {
   ApiActionResponse,
   ApiEntityResponse,
   ApiListResponse,
+  ApiResponseHelper,
 } from '../../shared/helpers/api-response.helper';
 import { CrudService } from '../../core/services/crud.service';
 import { ProjectService } from '../project/project.service';
@@ -156,6 +157,28 @@ export class UserService extends CrudService<User> {
     }
 
     return this.updateEntity(user, userId);
+  }
+
+  async promote(uuid: string): Promise<ApiActionResponse> {
+    const id = uuid.toLowerCase();
+    return this.repository.manager.transaction(async (manager) => {
+      const users = manager.getRepository(User);
+      const user = await users.findOne({
+        select: { id: true, isActive: true, role: true },
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!user) {
+        throw new NotFoundException('User not found');
+      }
+      if (!user.isActive) {
+        throw new ConflictException('Cannot promote a blocked user');
+      }
+      if (user.role !== UserRole.admin) {
+        await users.update(id, { role: UserRole.admin });
+      }
+      return ApiResponseHelper.successAction('User is an administrator');
+    });
   }
 
   async delete(uuid: string): Promise<ApiActionResponse | HttpException> {

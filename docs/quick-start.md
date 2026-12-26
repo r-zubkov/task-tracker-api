@@ -51,31 +51,41 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 
 ## Start the server
 
-The first command applies pending migrations. The second starts the API and watches for code changes.
+Apply pending migrations, [create the first administrator](#first-administrator) on a fresh database, then start the API in watch mode.
 
 ```sh
 npm run typeorm -- migration:run
+npm run admin:create
 npm run start:dev
 ```
 
 When the terminal shows `Nest application successfully started`, the API is ready at `http://localhost:3000`.
 
-Leave the server running and [register and sign in](api.md#first-requests) in a second terminal.
+Leave the server running and [sign in](api.md#first-requests) in a second terminal.
 An empty project list is expected for a new account.
 
-## Local administrator
+## First administrator
 
-New accounts have the `user` role. Only administrators can create projects and manage membership.
-On a shared instance, ask an administrator to add you to a project.
+Run `npm run admin:create` after migrations. In an interactive terminal, enter a new email address
+of 5–32 characters and a password of 5–20 characters. Enter the password twice. Both entries are hidden.
+The command prints the email on success. Use these credentials to [create your first project](api.md#create-your-first-project).
 
-On a fresh local database, run the following SQL after registration to make your own account
-an administrator. Substitute the database name and email address you used.
+To run the same command from a script, pass both arguments. The file contains the password on one line.
+The command removes a final line ending and preserves spaces.
 
-```sql
-UPDATE task_tracker.`user` SET role = 'admin' WHERE email = 'alex@example.com';
+```sh
+npm run admin:create -- --email admin@example.com --password-file /run/secrets/admin-password
 ```
 
-You can now [create your first project](api.md#create-your-first-project) with the same access token.
+For the production build, pass the same arguments directly to `node dist/database/create-admin.js`.
+If any administrator exists, including a blocked one, the command skips creation and exits with code 0.
+If there is no administrator and the email belongs to a regular account, the command exits with an error.
+
+The account starts with the name **System Administrator**. You can change both names through
+[`PATCH /users/:userUUID`](api.md#users). To appoint another administrator, use
+[`POST /users/:uuid/promote`](api.md#users) with an administrator's token.
+
+Public registration creates accounts with the `user` role. On a shared instance, ask an administrator to add you to a project.
 
 ## Database migrations
 
@@ -113,11 +123,13 @@ Review the generated SQL, then apply it with `npm run typeorm -- migration:run`.
 
 ## Production build
 
-Install dependencies with `npm ci` and set the `DATABASE_*` and `AUTH_*` environment variables. Build the application, apply migrations, then start the server.
+Install dependencies with `npm ci` and set the `DATABASE_*` and `AUTH_*` environment variables.
+Build the application, apply migrations, then start the server. Run `create-admin.js` only during initial setup.
 
 ```sh
 npm run build
 node node_modules/typeorm/cli.js migration:run -d dist/database/data-source.js
+node dist/database/create-admin.js
 npm run start:prod
 ```
 
@@ -125,10 +137,11 @@ npm run start:prod
 
 Copy and fill in the [database and authentication templates](#configuration). Compose creates
 MySQL and the application user using the database name, user, and password in `database.env`.
-Run the migrations in the API image, then start the services.
+Run the migrations in the API image, then start the services. Run `create-admin.js` only during initial setup.
 
 ```sh
 docker compose --env-file src/env/database.env run --rm --build api node node_modules/typeorm/cli.js migration:run -d dist/database/data-source.js
+docker compose --env-file src/env/database.env run --rm api node dist/database/create-admin.js
 docker compose --env-file src/env/database.env up -d
 ```
 

@@ -51,15 +51,19 @@ Create an empty MySQL database and copy the two configuration templates.
 Enter your MySQL connection details in `database.env` and set `AUTH_SECRETKEY` to a random
 value in `auth.env`. The [setup guide](docs/quick-start.md) walks through both steps.
 
-### 3. Start the server
+### 3. Create the first administrator and start the server
 
 ```bash
 npm run typeorm -- migration:run
+npm run admin:create
 npm run start:dev
 ```
 
+On a fresh database, enter your email and confirm your password when prompted.
+Skip `admin:create` if an administrator already exists. See [first administrator setup](docs/quick-start.md#first-administrator).
+
 The API runs at `http://localhost:3000`. Open a second terminal to
-[register, sign in, and list your projects](docs/api.md#first-requests).
+[sign in and create your first project](docs/api.md#first-requests).
 
 ## Development commands
 

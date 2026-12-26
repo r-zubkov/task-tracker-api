@@ -63,13 +63,19 @@ describe('AppModule (e2e)', () => {
             accounts.filter((user) => user.isAdmin && user.isActive),
           ),
         insert: insertUser,
+        update: (id: string, changes: Partial<User>) => {
+          const user = accounts.find((account) => account.id === id);
+          assert(user);
+          Object.assign(user, changes);
+          return Promise.resolve({ affected: 1 });
+        },
         findOne: ({
           where,
         }: {
           where: {
             id?: string;
             email?: string;
-            isActive: boolean;
+            isActive?: boolean;
             tokenVersion?: number;
           };
         }) =>
@@ -77,7 +83,8 @@ describe('AppModule (e2e)', () => {
             accounts.find(
               (user) =>
                 (where.id === user.id || where.email === user.email) &&
-                where.isActive === user.isActive &&
+                (where.isActive === undefined ||
+                  where.isActive === user.isActive) &&
                 (where.tokenVersion === undefined ||
                   where.tokenVersion === user.tokenVersion),
             ) ?? null,
@@ -127,6 +134,7 @@ describe('AppModule (e2e)', () => {
     admin.role = UserRole.admin;
     admin.isActive = true;
     admin.tokenVersion = 0;
+    secondAdmin.role = UserRole.admin;
     secondAdmin.isActive = true;
   });
 
@@ -261,6 +269,46 @@ describe('AppModule (e2e)', () => {
       .post('/auth/sign-in')
       .send(credentials)
       .expect(401);
+  });
+
+  it('allows only an administrator to promote an active account', async () => {
+    secondAdmin.role = UserRole.user;
+    const server = request(app.getHttpServer());
+    const token = await signIn();
+    const memberToken = await signIn({
+      email: secondAdmin.email,
+      password: credentials.password,
+    });
+    const url = `/users/${secondAdmin.id.toUpperCase()}/promote`;
+    await server.post(url).expect(401);
+    await server.post(url).auth(memberToken, { type: 'bearer' }).expect(403);
+    expect(secondAdmin.role).toBe(UserRole.user);
+    for (const id of ['invalid', '5fa10166-e8c5-41a9-9565-061dcd715b7f']) {
+      await server
+        .post(`/users/${id}/promote`)
+        .auth(token, { type: 'bearer' })
+        .expect(id === 'invalid' ? 400 : 404);
+    }
+    secondAdmin.isActive = false;
+    await server.post(url).auth(token, { type: 'bearer' }).expect(409, {
+      statusCode: 409,
+      message: 'Cannot promote a blocked user',
+      error: 'Conflict',
+    });
+    expect(secondAdmin.role).toBe(UserRole.user);
+    secondAdmin.isActive = true;
+    const promote = () =>
+      server.post(url).auth(token, { type: 'bearer' }).expect(201, {
+        success: true,
+        message: 'User is an administrator',
+      });
+    await promote();
+    expect(secondAdmin.role).toBe(UserRole.admin);
+    await promote();
+    await server
+      .get('/users')
+      .auth(memberToken, { type: 'bearer' })
+      .expect(200);
   });
 
   it('keeps the last active administrator signed in after a rejected self-block', async () => {

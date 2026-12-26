@@ -51,6 +51,12 @@ export class UserController {
     return this.userService.update(actor, user, uuid);
   }
 
+  @Post(':uuid/promote')
+  @Role(UserRole.admin)
+  promote(@Param('uuid', ParseUUIDPipe) uuid: string) {
+    return this.userService.promote(uuid);
+  }
+
   @Delete(':uuid')
   @Role(UserRole.admin)
   block(@Param('uuid', ParseUUIDPipe) uuid: string) {
