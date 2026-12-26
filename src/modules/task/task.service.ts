@@ -21,7 +21,6 @@ import {
   UpdateResult,
 } from 'typeorm';
 import { closedTaskStatuses, Task, TaskStatusType } from './task.entity';
-import { DateHelper } from '../../shared/helpers/date.helper';
 import { CreateTaskDto } from './dto/create-task.dto';
 import { UpdateTaskDto } from './dto/update-task.dto';
 import { UpdateTaskStatusDto } from './dto/update-task-status.dto';
@@ -279,6 +278,16 @@ export class TaskService {
       return false;
     }
 
+    let startedAt = task.startedAt;
+    if (newStatus === TaskStatusType.returned) {
+      startedAt = null;
+    } else if (
+      newStatus === TaskStatusType.inWork &&
+      (task.status !== TaskStatusType.delayed || !startedAt)
+    ) {
+      startedAt = new Date();
+    }
+
     const requiredAssignment = canManage ? {} : { assignee: { id: user.id } };
     const result = await this.taskRepository.update(
       {
@@ -289,14 +298,8 @@ export class TaskService {
       },
       {
         status: newStatus,
-        startedAt:
-          newStatus === TaskStatusType.inWork
-            ? DateHelper.formatToDbDateTime(new Date())
-            : task.startedAt,
-        executedAt:
-          newStatus === TaskStatusType.completed
-            ? DateHelper.formatToDbDateTime(new Date())
-            : task.executedAt,
+        startedAt,
+        executedAt: newStatus === TaskStatusType.completed ? new Date() : null,
       },
     );
     if (!result.affected) {

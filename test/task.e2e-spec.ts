@@ -577,6 +577,82 @@ describe('Project task routes (e2e)', () => {
     expect(repository.update).not.toHaveBeenCalled();
   });
 
+  it('tracks dates across pauses, return and recompletion', async () => {
+    const current = Object.assign(new Task(), task, {
+      startedAt: null,
+      executedAt: null,
+    });
+    repository.findOne.mockResolvedValue(current);
+    const transition = async (newStatus: TaskStatusType) => {
+      const response = await request(app.getHttpServer())
+        .post(`${taskUrl}/update-status`)
+        .send({ newStatus })
+        .expect(201);
+      expect(response.body).toMatchObject({ affected: 1 });
+      Object.assign(current, repository.update.mock.lastCall?.[1]);
+      expect(current.status).toBe(newStatus);
+    };
+
+    currentUser = assignee;
+    await transition(TaskStatusType.delayed);
+    expect(current).toMatchObject({ startedAt: null, executedAt: null });
+    await transition(TaskStatusType.inWork);
+    const firstStart = current.startedAt;
+    expect(firstStart).toBeInstanceOf(Date);
+    expect(current.executedAt).toBeNull();
+    await transition(TaskStatusType.delayed);
+    expect(current).toMatchObject({ startedAt: firstStart, executedAt: null });
+    await transition(TaskStatusType.inWork);
+    expect(current.startedAt).toBe(firstStart);
+    await transition(TaskStatusType.completed);
+    expect(current.startedAt).toBe(firstStart);
+    const firstCompletion = current.executedAt;
+    expect(firstCompletion).toBeInstanceOf(Date);
+
+    currentUser = owner;
+    await transition(TaskStatusType.returned);
+    expect(current).toMatchObject({ startedAt: null, executedAt: null });
+    currentUser = assignee;
+    await transition(TaskStatusType.inWork);
+    expect(current.startedAt).toBeInstanceOf(Date);
+    expect(current.startedAt).not.toBe(firstStart);
+    expect(current.executedAt).toBeNull();
+    await transition(TaskStatusType.completed);
+    expect(current.executedAt).toBeInstanceOf(Date);
+    expect(current.executedAt).not.toBe(firstCompletion);
+  });
+
+  it('restarts a previously returned task with dates from the old cycle', async () => {
+    currentUser = assignee;
+    const startedAt = new Date('2025-01-01T10:00:00Z');
+    repository.findOne.mockResolvedValueOnce({
+      ...task,
+      status: TaskStatusType.returned,
+      startedAt,
+      executedAt: new Date('2025-01-01T12:00:00Z'),
+    });
+
+    await request(app.getHttpServer())
+      .post(`${taskUrl}/update-status`)
+      .send({ newStatus: TaskStatusType.inWork })
+      .expect(201);
+
+    const update = repository.update.mock.lastCall?.[1];
+    expect(update?.startedAt).toBeInstanceOf(Date);
+    expect(update?.startedAt).not.toEqual(startedAt);
+    expect(update?.executedAt).toBeNull();
+  });
+
+  it('rejects unknown task statuses before writing', async () => {
+    currentUser = owner;
+    await request(app.getHttpServer())
+      .post(`${taskUrl}/update-status`)
+      .send({ newStatus: 'unknown' })
+      .expect(400);
+
+    expect(repository.update).not.toHaveBeenCalled();
+  });
+
   it('checks the assignee and current status when updating the task', async () => {
     currentUser = assignee;
     await request(app.getHttpServer())

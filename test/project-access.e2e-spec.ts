@@ -322,6 +322,44 @@ describe('Project access (e2e)', () => {
     });
   });
 
+  it('shows only current cycle dates for tasks returned before the fix', async () => {
+    const server = request(app.getHttpServer());
+    const tasksUrl = `/project/${memberProject}/task`;
+    const setStatus = db.prepare('UPDATE task SET status = ? WHERE id = ?');
+    db.exec('BEGIN');
+    try {
+      db.prepare(
+        'UPDATE task SET started_at = ?, executed_at = ? WHERE id = ?',
+      ).run('2025-01-02 10:00:00', '2025-01-01 12:00:00', visibleTask);
+      setStatus.run('in_work', visibleTask);
+      const task = await server.get(`${tasksUrl}/${visibleTask}`).expect(200);
+      expect(task.body).toMatchObject({ executedAt: null });
+      expect(task.body).toHaveProperty('startedAt', expect.any(String));
+
+      setStatus.run('returned', visibleTask);
+      const list = await server.get(tasksUrl).expect(200);
+      expect(list.body).toMatchObject([
+        { id: visibleTask, startedAt: null, executedAt: null },
+      ]);
+      const report = await server
+        .get(`/users/${member.id}/tracked-time`)
+        .expect(200);
+      expect(report.body).toMatchObject([
+        { id: visibleTask, startedAt: null, executedAt: null },
+      ]);
+
+      db.prepare(
+        "UPDATE task SET status = 'completed', executed_at = ? WHERE id = ?",
+      ).run('2025-01-02 12:00:00', visibleTask);
+      const completed = await server
+        .get(`${tasksUrl}/${visibleTask}`)
+        .expect(200);
+      expect(completed.body).toHaveProperty('executedAt', expect.any(String));
+    } finally {
+      db.exec('ROLLBACK');
+    }
+  });
+
   it('returns only public user fields in project and task responses', async () => {
     const server = request(app.getHttpServer());
     const summary = (user: User) => ({

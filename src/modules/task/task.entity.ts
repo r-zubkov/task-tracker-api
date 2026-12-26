@@ -1,3 +1,4 @@
+import { Transform } from 'class-transformer';
 import {
   Column,
   Entity,
@@ -68,9 +69,20 @@ export class Task {
   @Column('datetime', { name: 'time_end', nullable: true })
   declare timeEnd: Date | null;
 
+  // Tasks returned before the cycle reset can still carry the previous dates.
+  @Transform(
+    ({ obj }: { obj: Task }) =>
+      obj.status === TaskStatusType.returned ? null : obj.startedAt,
+    { toPlainOnly: true },
+  )
   @Column('datetime', { name: 'started_at', nullable: true })
   declare startedAt: Date | null;
 
+  @Transform(
+    ({ obj }: { obj: Task }) =>
+      obj.status === TaskStatusType.completed ? obj.executedAt : null,
+    { toPlainOnly: true },
+  )
   @Column('datetime', { name: 'executed_at', nullable: true })
   declare executedAt: Date | null;
 

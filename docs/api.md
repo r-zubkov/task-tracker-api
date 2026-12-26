@@ -190,6 +190,14 @@ Send a body such as `{"newStatus":"in_work"}` to `POST /project/:projectId/task/
 | `returned` | `in_work`, `rejected` |
 | `rejected` | None |
 
+The task fields `startedAt` and `executedAt` track the current work cycle. Both start as `null`.
+
+- The first transition to `in_work` sets `startedAt`. A pause in `delayed` preserves it. If the task was delayed before work began, `startedAt` stays `null` until work starts.
+- Entering `completed` sets `executedAt` and preserves `startedAt`.
+- Entering `returned` clears both dates. The next `in_work` sets a new `startedAt`, and `executedAt` stays `null` until the next `completed`.
+
+For older records, task responses and time reports show `executedAt` only for `completed` tasks and both dates as `null` for `returned` tasks.
+
 **Check the response body even on `201`.** A successful transition returns an update result. An authorized request with a known status that the table disallows returns `201` with the JSON value `false` and leaves the status unchanged.
 
 An unknown `newStatus` returns `400`. Insufficient permission returns `403`. If the task's status changes or the caller loses the required assignment during the write, the server returns `409`. A task that has disappeared from the project returns `404`.
