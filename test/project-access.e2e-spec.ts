@@ -196,22 +196,6 @@ describe('Project access (e2e)', () => {
         raw: [],
       });
     });
-    jest
-      .spyOn(queryRunner.manager, 'save')
-      .mockImplementation((participant) => {
-        assert(participant instanceof ProjectParticipant);
-        db.prepare(
-          `INSERT INTO project_participant (project_id, user_id, is_active)
-         VALUES (?, ?, ?)
-         ON CONFLICT (project_id, user_id) DO UPDATE SET is_active = excluded.is_active`,
-        ).run(
-          participant.project.id,
-          participant.user.id,
-          Number(participant.isActive ?? true),
-        );
-        return Promise.resolve(participant);
-      });
-
     // Execute the MySQL driver's queries against the in-memory fixtures.
     jest
       .spyOn(queryRunner, 'query')
@@ -229,9 +213,11 @@ describe('Project access (e2e)', () => {
         );
         // SQLite executes the lookup without MySQL's shared lock clause.
         const statement = db.prepare(
-          sql.replace(/ (LOCK IN SHARE MODE|FOR SHARE)$/, ''),
+          sql
+            .replace(/ (LOCK IN SHARE MODE|FOR SHARE|FOR UPDATE)$/, '')
+            .replace(/\bDEFAULT\b/g, 'CURRENT_TIMESTAMP'),
         );
-        if (sql.startsWith('UPDATE ')) {
+        if (sql.startsWith('UPDATE ') || sql.startsWith('INSERT ')) {
           const { changes } = statement.run(...values);
           return Promise.resolve({ affected: changes });
         }
@@ -454,6 +440,47 @@ describe('Project access (e2e)', () => {
     await server.get(participantsUrl).expect(404);
   });
 
+  it('rejects the entire membership change if any account is ineligible', async () => {
+    currentUser = admin;
+    const server = request(app.getHttpServer());
+    const url = `/projects/${removedFromProject}/participants`;
+    const missing = randomUUID();
+    const invalid = { statusCode: 400, message: 'Invalid request' };
+    await server
+      .post(url)
+      .send({ userIds: [member.id, member.id] })
+      .expect(400);
+    await server.delete(url).send({ userIds: [] }).expect(400);
+    for (const id of [missing, suspendedUser.id]) {
+      await server
+        .post(url)
+        .send({ userIds: [member.id, id] })
+        .expect(400, invalid);
+    }
+    await server.get(url).expect(200, { success: true, entityList: [] });
+
+    const membership = { userIds: [member.id, otherMember.id] };
+    await server.post(url).send(membership).expect(201, {
+      success: true,
+      message: 'Participants successfully added',
+    });
+    await server
+      .delete(url)
+      .send({ userIds: [member.id, missing] })
+      .expect(400, invalid);
+    const participants = await server.get(url).expect(200);
+    expect(participants.body).toMatchObject({ success: true });
+    expect(participants.body).toHaveProperty(
+      'entityList',
+      expect.arrayContaining([
+        expect.objectContaining({ id: member.id }),
+        expect.objectContaining({ id: otherMember.id }),
+      ]),
+    );
+    await server.delete(url).send(membership).expect(200);
+    await server.delete(url).send(membership).expect(200);
+  });
+
   it('keeps task assignments editable after blocking and removing the assignee', async () => {
     currentUser = admin;
     const server = request(app.getHttpServer());
@@ -489,6 +516,11 @@ describe('Project access (e2e)', () => {
       assignee: assignee.id,
     };
 
+    const reportUrl = `/users/${assignee.id}/tracked-time`;
+    currentUser = assignee;
+    const report = await server.get(reportUrl).expect(200);
+    expect(report.body).toMatchObject([{ id: openId }]);
+    currentUser = admin;
     await server.delete(`/users/${assignee.id}`).expect(200);
     await server
       .put(`${tasksUrl}/${openId}`)
@@ -499,16 +531,11 @@ describe('Project access (e2e)', () => {
       assignee: { id: assignee.id },
       description: 'Blocked',
     });
-    await server.post(`/users/${assignee.id}/activate`).expect(201);
-    currentUser = assignee;
-    const reportUrl = `/users/${assignee.id}/tracked-time`;
-    const report = await server.get(reportUrl).expect(200);
-    expect(report.body).toMatchObject([{ id: openId }]);
-    currentUser = admin;
     await server.delete(participantsUrl).send(membership).expect(200, {
       success: true,
       message: 'Participants successfully deleted',
     });
+    await server.post(`/users/${assignee.id}/activate`).expect(201);
     currentUser = assignee;
     await server
       .get('/projects')

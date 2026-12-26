@@ -112,7 +112,11 @@ Project names must contain 1–50 characters and descriptions must contain 1–5
 | `POST /projects/:projectId/participants` | Administrator | Add or restore memberships for the submitted `userIds`. |
 | `DELETE /projects/:projectId/participants` | Administrator | Revoke memberships for the submitted `userIds`. |
 
-Both `POST` and `DELETE` take a JSON body with `userIds`, an array of 1–100 unique UUID v4 strings. The server processes active accounts and skips other IDs. It returns `400` when the request contains no active accounts. Repeating an addition or removal leaves the membership unchanged.
+Both `POST` and `DELETE` take a JSON body with `userIds`, an array of 1–100 unique UUID v4 strings. Each request applies to the entire batch. If any ID is unknown, the server returns `400` with `{"statusCode":400,"message":"Invalid request"}` and leaves all memberships unchanged.
+
+On `POST`, every account must also be active. A blocked account triggers the same `400` response. Success returns `201` with `{"success":true,"message":"Participants successfully added"}`.
+
+On `DELETE`, administrators can revoke membership for a blocked account. Activating the account later does not restore that membership. Success returns `200` with `{"success":true,"message":"Participants successfully deleted"}`. Repeating either operation succeeds when all accounts meet the same requirements.
 
 Removing a regular member immediately revokes access to the project, its tasks, comments, and time entries. Direct requests return `404`, even for tasks the former member authored or was assigned. The project also disappears from their project list and time report. Administrators retain access through their role.
 

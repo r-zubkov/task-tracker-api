@@ -6,8 +6,7 @@ import {
   ApiResponseHelper,
 } from '../../shared/helpers/api-response.helper';
 import { Project } from '../project/project.entity';
-import { UserService } from '../user/user.service';
-import { DataSource, Repository, SelectQueryBuilder } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ProjectParticipant } from './project-participant.entity';
 import { User } from '../user/user.entity';
@@ -17,8 +16,6 @@ export class ParticipantService {
   constructor(
     @InjectRepository(ProjectParticipant)
     private participantRepository: Repository<ProjectParticipant>,
-    private userService: UserService,
-    private dataSource: DataSource,
   ) {}
 
   async getAll(project: Project): Promise<ApiListResponse> {
@@ -40,112 +37,58 @@ export class ParticipantService {
     return ApiResponseHelper.list(result);
   }
 
-  private _buildParticipantQuery(
-    project: Project,
-    user: User,
-  ): SelectQueryBuilder<ProjectParticipant> {
-    return this.participantRepository
-      .createQueryBuilder('projectParticipant')
-      .where('projectParticipant.project_id = :projectId', {
-        projectId: project.id,
-      })
-      .andWhere('projectParticipant.user_id = :userId', { userId: user.id })
-      .leftJoinAndSelect('projectParticipant.project', 'project')
-      .leftJoinAndSelect('projectParticipant.user', 'user');
-  }
-
-  private async _updateParticipants(
-    projectParticipants: ProjectParticipantsDto,
-    project: Project,
-    successAction: string,
-    progressAction: string,
-    callback: (
-      entity: ProjectParticipant | null,
-      participant: User,
-    ) => ProjectParticipant | null,
-  ): Promise<ApiActionResponse | HttpException> {
-    const participants = await this.userService.findUsersByIds(
-      projectParticipants.userIds,
-    );
-
-    if (!project || participants.length === 0) {
-      throw new HttpException('Invalid request', HttpStatus.BAD_REQUEST);
-    }
-
-    const queryRunner = this.dataSource.createQueryRunner();
-    await queryRunner.connect();
-    await queryRunner.startTransaction();
-
-    try {
-      for (const participant of participants) {
-        const entity = await this._buildParticipantQuery(
-          project,
-          participant,
-        ).getOne();
-        const callbackResult = callback(entity, participant);
-
-        if (callbackResult) {
-          await queryRunner.manager.save(callbackResult);
-        }
-      }
-      await queryRunner.commitTransaction();
-      return ApiResponseHelper.successAction(
-        `Participants successfully ${successAction}`,
-      );
-    } catch {
-      await queryRunner.rollbackTransaction();
-      throw new HttpException(
-        `An error occurred while ${progressAction} participants`,
-        HttpStatus.BAD_REQUEST,
-      );
-    } finally {
-      await queryRunner.release();
-    }
-  }
-
   async addParticipants(
-    projectParticipants: ProjectParticipantsDto,
+    { userIds }: ProjectParticipantsDto,
     project: Project,
-  ): Promise<ApiActionResponse | HttpException> {
-    return this._updateParticipants(
-      projectParticipants,
-      project,
-      'added',
-      'adding',
-      (entity, participant) => {
-        if (entity) {
-          if (entity.isActiveParticipant) {
-            return null;
-          } else {
-            entity.isActive = true;
-          }
-        } else {
-          entity = new ProjectParticipant();
-          entity.user = participant;
-          entity.project = project;
-        }
-        return entity;
-      },
-    );
+  ): Promise<ApiActionResponse> {
+    await this.updateParticipants(userIds, project.id, true);
+    return ApiResponseHelper.successAction('Participants successfully added');
   }
 
   async deleteParticipants(
-    projectParticipants: ProjectParticipantsDto,
+    { userIds }: ProjectParticipantsDto,
     project: Project,
-  ): Promise<ApiActionResponse | HttpException> {
-    return this._updateParticipants(
-      projectParticipants,
-      project,
-      'deleted',
-      'deleting',
-      (entity) => {
-        if (!entity || !entity.isActiveParticipant) {
-          return null;
-        } else {
-          entity.isActive = false;
+  ): Promise<ApiActionResponse> {
+    await this.updateParticipants(userIds, project.id, false);
+    return ApiResponseHelper.successAction('Participants successfully deleted');
+  }
+
+  private async updateParticipants(
+    userIds: string[],
+    projectId: string,
+    isActive: boolean,
+  ): Promise<void> {
+    await this.participantRepository.manager.transaction(async (manager) => {
+      // Serialize overlapping batches, including first-time additions, and
+      // keep account status stable until the membership changes commit.
+      const users = await manager.find(User, {
+        select: { id: true },
+        where: { id: In(userIds), ...(isActive && { isActive: true }) },
+        order: { id: 'ASC' },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (users.length !== userIds.length) {
+        throw new HttpException('Invalid request', HttpStatus.BAD_REQUEST);
+      }
+
+      const memberships = await manager.find(ProjectParticipant, {
+        where: { projectId, userId: In(users.map(({ id }) => id)) },
+      });
+      const byUserId = new Map(memberships.map((row) => [row.userId, row]));
+      const changes: ProjectParticipant[] = [];
+      for (const { id } of users) {
+        const membership = byUserId.get(id);
+        if ((membership?.isActive ?? false) !== isActive) {
+          changes.push(
+            manager.create(ProjectParticipant, {
+              projectId,
+              userId: id,
+              isActive,
+            }),
+          );
         }
-        return entity;
-      },
-    );
+      }
+      await manager.save(changes);
+    });
   }
 }
