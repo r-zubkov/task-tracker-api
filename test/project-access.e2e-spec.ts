@@ -2,6 +2,7 @@ import {
   ClassSerializerInterceptor,
   ExecutionContext,
   INestApplication,
+  ValidationPipe,
 } from '@nestjs/common';
 import { APP_GUARD, Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
@@ -289,6 +290,9 @@ describe('Project access (e2e)', () => {
       ],
     }).compile();
     app = moduleFixture.createNestApplication();
+    app.useGlobalPipes(
+      new ValidationPipe({ transform: true, whitelist: true }),
+    );
     app.useGlobalInterceptors(
       new ClassSerializerInterceptor(app.get(Reflector)),
     );
@@ -457,6 +461,29 @@ describe('Project access (e2e)', () => {
       .expect(200, { success: true, message: 'Entity successfully updated' });
   });
 
+  it('updates only the project description and still requires a name on creation', async () => {
+    const server = request(app.getHttpServer());
+    const url = `/projects/${memberProject}`;
+    const description = 'Updated scope';
+    await server.patch(url).send({ description }).expect(403);
+
+    currentUser = admin;
+    await server.post('/projects').send({ description }).expect(400);
+    await server.patch(url).send({ name: 'Roadmap' }).expect(200);
+    await server.patch(url).send({ description }).expect(200, {
+      success: true,
+      message: 'Entity successfully updated',
+    });
+    await server.patch(url).send({ name: null }).expect(400);
+    await server.patch(url).send({ description: '' }).expect(400);
+    await server.patch(url).send({}).expect(400);
+
+    const project = await server.get(url).expect(200);
+    expect(project.body).toMatchObject({
+      entity: { name: 'Roadmap', description, owner: { id: admin.id } },
+    });
+  });
+
   it('distinguishes missing records from repeated user and project status changes', async () => {
     currentUser = admin;
     const server = request(app.getHttpServer());
@@ -535,6 +562,33 @@ describe('Project access (e2e)', () => {
       .expect(200);
     const cleared = await server.get(url).expect(200);
     expect(cleared.body).toHaveProperty('entity.birthDate', null);
+  });
+
+  it('updates only the phone number and preserves the rest of the profile', async () => {
+    const server = request(app.getHttpServer());
+    const url = `/users/${member.id}`;
+    const number = '+79991234568';
+    await server.patch(url).send({ number }).expect(200, {
+      success: true,
+      message: 'Entity successfully updated',
+    });
+    await server.patch(url).send({ firstName: null }).expect(400);
+    await server.patch(url).send({ lastName: '' }).expect(400);
+    await server
+      .patch(url)
+      .send({ number: '1'.repeat(16) })
+      .expect(400);
+    await server.patch(url).send({ role: UserRole.admin }).expect(400);
+
+    const profile = await server.get(url).expect(200);
+    expect(profile.body).toMatchObject({
+      entity: {
+        firstName: 'Ada',
+        lastName: 'Lovelace',
+        number,
+        role: UserRole.user,
+      },
+    });
   });
 
   it('rejects profile updates by another member and validates the UUID', async () => {

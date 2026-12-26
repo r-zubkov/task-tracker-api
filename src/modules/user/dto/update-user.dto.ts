@@ -1,12 +1,13 @@
-import { IsOptional, IsString, Length } from 'class-validator';
+import { IsOptional, IsString, Length, ValidateIf } from 'class-validator';
 import { Expose } from 'class-transformer';
 import { IsDate } from '../../../core/decorators/date.decorator';
 
 export class UpdateUserDto {
+  @ValidateIf((_, value) => value !== undefined)
   @IsString()
   @Length(1, 30)
   @Expose()
-  declare readonly firstName: string;
+  declare readonly firstName?: string;
 
   @IsString()
   @Length(1, 30)
@@ -14,10 +15,11 @@ export class UpdateUserDto {
   @IsOptional()
   declare readonly middleName?: string;
 
+  @ValidateIf((_, value) => value !== undefined)
   @IsString()
   @Length(1, 30)
   @Expose()
-  declare readonly lastName: string;
+  declare readonly lastName?: string;
 
   @IsDate()
   @Expose()

@@ -5,6 +5,7 @@
 ## Request conventions
 
 - The local base URL is `http://localhost:3000`. Send JSON bodies with `Content-Type: application/json`. The server strips fields outside the request DTO.
+- For `PATCH`, send at least one editable field. Omitted fields keep their current values. An empty body or a body containing only unknown fields returns `400`.
 - All routes except registration and sign-in require `Authorization: Bearer <accessToken>`. Replace path parameters such as `:projectId` with UUIDs.
 - Project and participant routes start with `/projects`. Task, comment, and time entry routes start with `/project` (singular).
 - **Project access** requires active membership in an active project for regular users. Administrators can access suspended projects and do not need membership. All participant, task, comment, and time entry routes check project access before the action-specific permissions listed below.
@@ -16,7 +17,7 @@ Successful `POST` requests return `201`. Successful `GET`, `PATCH`, `PUT`, and `
 | Route group | Response body |
 | --- | --- |
 | User profiles, project details, and lists of users, projects, or participants | `success: true` with `entity` for one record or `entityList` for a list. |
-| Authentication, user, project, and participant writes | `success: true` and `message`. Project creation also returns generated fields in `entity`. Sign-in adds `authToken`. |
+| Authentication, user, project, and participant writes | `success: true` and `message`. For `PATCH`, the message is `Entity successfully updated`. Project creation also returns generated fields in `entity`. Sign-in adds `authToken`. |
 | Task, comment, and time entry reads, including the user time report | A single object for a detail request or an array for a list or report. |
 | Task, comment, and time entry writes | An insert result with `identifiers` or an update result with `affected`. Fetch the record to read its full state. A disallowed status transition can return `false`. |
 
@@ -70,7 +71,7 @@ The API checks the current account status, role, and token version on each reque
 | `GET /users` | Administrator | List users in `entityList`. |
 | `GET /users/:uuid` | Account owner or administrator | Read a profile in `entity`. |
 | `GET /users/:userUuid/tracked-time` | Account owner or administrator | Return tasks in accessible projects. Each task's `taskTrackedTime` contains only entries authored by the requested user. No matches return `[]`. |
-| `PATCH /users/:userUUID` | Account owner or administrator | Send both `firstName` and `lastName` even if only one changes. |
+| `PATCH /users/:userUUID` | Account owner or administrator | Update one or more [profile fields](#profile-fields). |
 | `DELETE /users/:uuid` | Administrator | Block the account and revoke its access tokens. |
 | `POST /users/:uuid/activate` | Administrator | Reactivate the account so the user can sign in again. |
 
@@ -78,13 +79,13 @@ Regular users receive `404` when reading another user's profile or time report, 
 
 ### Profile fields
 
-These limits apply to registration and profile updates.
+The same limits apply to registration and profile updates. On `PATCH`, send `null` to clear any field marked optional for registration. Sending `null` for `firstName` or `lastName` returns `400`.
 
-| Field | Required | Value |
+| Field | Required on registration | Value |
 | --- | --- | --- |
 | `firstName`, `lastName` | Yes | 1–30 characters each |
 | `middleName` | No | 1–30 characters |
-| `birthDate` | No | `YYYY-MM-DD`. Send `null` to clear the date on update. |
+| `birthDate` | No | `YYYY-MM-DD` |
 | `number` | No | String of 1–15 characters |
 | `description` | No | 1–500 characters |
 
@@ -95,11 +96,11 @@ These limits apply to registration and profile updates.
 | `GET /projects` | Signed-in user | List accessible projects in `entityList`. |
 | `GET /projects/:uuid` | Project access | Read a project in `entity`. |
 | `POST /projects` | Administrator | Create a project with `name` and optional `description`. The caller becomes the owner. |
-| `PATCH /projects/:uuid` | Administrator | Update a project. `name` is required and `description` is optional. |
+| `PATCH /projects/:uuid` | Administrator | Update `name`, `description`, or both. |
 | `POST /projects/:uuid/suspend` | Administrator | Suspend the project. |
 | `POST /projects/:uuid/activate` | Administrator | Reactivate the project. |
 
-Both creation and editing require a `name` of 1–50 characters. If supplied, `description` must contain 1–500 characters.
+Project names must contain 1–50 characters and descriptions must contain 1–500 characters. On `PATCH`, send `null` to clear the description. Sending `null` for `name` returns `400`.
 
 ## Project participants
 

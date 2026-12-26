@@ -10,7 +10,8 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { ProjectService } from './project.service';
-import { CreateUpdateProjectDto } from './dto/create-update-project.dto';
+import { CreateProjectDto } from './dto/create-project.dto';
+import { UpdateProjectDto } from './dto/update-project.dto';
 import { UserRole } from '../user/user.entity';
 import { Role } from '../../core/decorators/role.decorator';
 import type { AuthenticatedRequest } from '../../core/interfaces/request.interface';
@@ -35,7 +36,7 @@ export class ProjectController {
   @Post()
   @Role(UserRole.admin)
   create(
-    @Body(new ValidationPipe()) project: CreateUpdateProjectDto,
+    @Body(new ValidationPipe()) project: CreateProjectDto,
     @Req() request: AuthenticatedRequest,
   ) {
     return this.projectService.create(project, request.user);
@@ -44,7 +45,7 @@ export class ProjectController {
   @Patch(':uuid')
   @Role(UserRole.admin)
   update(
-    @Body(new ValidationPipe()) project: CreateUpdateProjectDto,
+    @Body(new ValidationPipe()) project: UpdateProjectDto,
     @Param('uuid', ParseUUIDPipe) uuid: string,
   ) {
     return this.projectService.update(project, uuid);

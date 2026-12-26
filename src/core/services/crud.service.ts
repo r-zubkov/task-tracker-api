@@ -66,6 +66,10 @@ export abstract class CrudService<Entity extends ObjectLiteral> {
     entity: QueryDeepPartialEntity<Entity>,
     entityUUID: string,
   ): Promise<ApiActionResponse | HttpException> {
+    if (Object.values(entity).every((value) => value === undefined)) {
+      throw new HttpException('No fields to update', HttpStatus.BAD_REQUEST);
+    }
+
     const result = await this.repository
       .update(entityUUID, entity)
       .catch(() => {

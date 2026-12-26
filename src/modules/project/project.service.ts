@@ -4,7 +4,8 @@ import { Repository, SelectQueryBuilder } from 'typeorm';
 import { Project } from './project.entity';
 import { User } from '../user/user.entity';
 import { userSummarySelect } from '../user/user-summary';
-import { CreateUpdateProjectDto } from './dto/create-update-project.dto';
+import { CreateProjectDto } from './dto/create-project.dto';
+import { UpdateProjectDto } from './dto/update-project.dto';
 import {
   ApiActionResponse,
   ApiEntityResponse,
@@ -17,10 +18,7 @@ import { CrudInterface } from '../../core/interfaces/crud.interface';
 export class ProjectService
   extends CrudService<Project>
   implements
-    CrudInterface<
-      [project: CreateUpdateProjectDto, author: User],
-      CreateUpdateProjectDto
-    >
+    CrudInterface<[project: CreateProjectDto, author: User], UpdateProjectDto>
 {
   protected entityAlias = 'project';
 
@@ -85,14 +83,14 @@ export class ProjectService
   }
 
   async create(
-    project: CreateUpdateProjectDto,
+    project: CreateProjectDto,
     author: User,
   ): Promise<ApiActionResponse | HttpException> {
     return this.createEntity({ ...project, owner: author });
   }
 
   async update(
-    project: CreateUpdateProjectDto,
+    project: UpdateProjectDto,
     projectUUID: string,
   ): Promise<ApiActionResponse | HttpException> {
     return this.updateEntity(project, projectUUID);
