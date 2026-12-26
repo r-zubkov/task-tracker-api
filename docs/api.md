@@ -12,14 +12,14 @@
 
 ## Responses
 
-Successful `POST` requests return `201`. Successful `GET`, `PATCH`, `PUT`, and `DELETE` requests return `200`. Check the [status transition result](#status-transitions) before treating a task status change as successful.
+Successful `POST` requests return `201`. Successful `GET`, `PATCH`, `PUT`, and `DELETE` requests return `200`.
 
 | Route group | Response body |
 | --- | --- |
 | User profiles, project details, and lists of users, projects, or participants | `success: true` with `entity` for one record or `entityList` for a list. |
 | Authentication, user, project, and participant writes | `success: true` and `message`. For `PATCH`, the message is `Entity successfully updated`. Project creation also returns generated fields in `entity`. Sign-in adds `authToken`. |
 | Task, comment, and time entry reads, including the user time report | A single object for a detail request or an array for a list or report. |
-| Task, comment, and time entry writes | An insert result with `identifiers` or an update result with `affected`. Fetch the record to read its full state. A disallowed status transition can return `false`. |
+| Task, comment, and time entry writes | An insert result with `identifiers` or an update result with `affected`. Fetch the record to read its full state. |
 
 User objects nested in project, task, comment, time entry, and time report responses contain only `id`, `firstName`, and `lastName`. Use the user profile endpoint for additional profile fields when you have permission to read them.
 
@@ -31,7 +31,7 @@ User objects nested in project, task, comment, time entry, and time report respo
 | `401` | Missing, invalid, or expired token, invalid credentials, or an inactive account. |
 | `403` | The caller lacks permission for the action, such as adding participants to a project they can read. |
 | `404` | The record is missing or outside the requested scope. An inaccessible project returns `404` on project reads and on nested routes, including writes. |
-| `409` | A client tried to reassign a closed task or a concurrent change conflicts with a task update. |
+| `409` | The requested [status transition](#status-transitions) is disallowed, a client tried to reassign a closed task, or a concurrent change conflicts with a task update. |
 
 Validation errors can contain an array of messages. Other errors may have a single string. For example, invalid credentials return `401` with this body.
 
@@ -202,7 +202,15 @@ The task fields `startedAt` and `executedAt` track the current work cycle. Both 
 
 For older records, task responses and time reports show `executedAt` only for `completed` tasks and both dates as `null` for `returned` tasks.
 
-**Check the response body even on `201`.** A successful transition returns an update result. An authorized request with a known status that the table disallows returns `201` with the JSON value `false` and leaves the status unchanged.
+A successful transition returns `201` with an update result. If the caller has permission but the table disallows the transition, the API returns `409` and leaves the task unchanged. For example, requesting `completed` while the task is in `new` returns the following response.
+
+```json
+{
+  "statusCode": 409,
+  "message": "Cannot change task status from new to completed",
+  "error": "Conflict"
+}
+```
 
 An unknown `newStatus` returns `400`. Insufficient permission returns `403`. If the task's status changes or the caller loses the required assignment during the write, the server returns `409`. A task that has disappeared from the project returns `404`.
 

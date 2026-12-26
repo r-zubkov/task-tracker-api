@@ -265,7 +265,7 @@ export class TaskService {
     project: Project,
     user: User,
     uuid: string,
-  ): Promise<UpdateResult | false> {
+  ): Promise<UpdateResult> {
     const canManage = this.canManageTasks(project, user);
     const task = await this.getProjectTask(project.id, uuid, ['assignee']);
     const canChangeAsAssignee =
@@ -275,7 +275,9 @@ export class TaskService {
     }
 
     if (!this.taskFlowService.isAvailableNextStatus(task.status, newStatus)) {
-      return false;
+      throw new ConflictException(
+        `Cannot change task status from ${task.status} to ${newStatus}`,
+      );
     }
 
     let startedAt = task.startedAt;

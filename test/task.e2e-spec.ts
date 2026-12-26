@@ -567,15 +567,22 @@ describe('Project task routes (e2e)', () => {
     { role: 'administrator', user: admin, newStatus: TaskStatusType.completed },
     { role: 'assignee', user: assignee, newStatus: TaskStatusType.completed },
     { role: 'project owner', user: owner, newStatus: TaskStatusType.returned },
-  ])('honors the status graph for the $role', async ({ user, newStatus }) => {
-    currentUser = user;
-    await request(app.getHttpServer())
-      .post(`${taskUrl}/update-status`)
-      .send({ newStatus })
-      .expect(201);
+  ])(
+    'rejects invalid status transitions for the $role',
+    async ({ user, newStatus }) => {
+      currentUser = user;
+      await request(app.getHttpServer())
+        .post(`${taskUrl}/update-status`)
+        .send({ newStatus })
+        .expect(409, {
+          statusCode: 409,
+          error: 'Conflict',
+          message: `Cannot change task status from new to ${newStatus}`,
+        });
 
-    expect(repository.update).not.toHaveBeenCalled();
-  });
+      expect(repository.update).not.toHaveBeenCalled();
+    },
+  );
 
   it('tracks dates across pauses, return and recompletion', async () => {
     const current = Object.assign(new Task(), task, {
