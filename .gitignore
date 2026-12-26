@@ -2,6 +2,10 @@
 /dist
 /node_modules
 
+# Local CI files
+/.ci-cache/
+/.ci-logs/
+
 # Environment configuration
 .env
 .env.*
