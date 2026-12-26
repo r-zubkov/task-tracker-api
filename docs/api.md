@@ -27,11 +27,11 @@ User objects nested in project, task, comment, time entry, and time report respo
 
 | Status | When to expect it |
 | --- | --- |
-| `400` | Invalid input, including a malformed UUID, an invalid schedule, or an assignee who is not an active member with an active account. Repeating an account or project state change also returns `400`. |
+| `400` | Invalid input, including a malformed UUID, an invalid schedule, or a new assignment to someone without active membership and an active account. Repeating an account or project state change also returns `400`. |
 | `401` | Missing, invalid, or expired token, invalid credentials, or an inactive account. |
 | `403` | The caller lacks permission for the action, such as adding participants to a project they can read. |
 | `404` | The record is missing or outside the requested scope. An inaccessible project returns `404` on project reads and on nested routes, including writes. |
-| `409` | A concurrent change conflicts with a task schedule or status update. Fetch the task again and review the change before retrying. |
+| `409` | A client tried to reassign a closed task or a concurrent change conflicts with a task update. |
 
 Validation errors can contain an array of messages. Other errors may have a single string. For example, invalid credentials return `401` with this body.
 
@@ -77,6 +77,8 @@ The API checks the current account status, role, and token version on each reque
 
 Regular users receive `404` when reading another user's profile or time report, even if the account exists. An attempt to update another user's profile with valid input returns `403`. Profile routes accept UUIDs in either letter case.
 
+Blocking takes effect immediately and preserves task assignments. The project owner or an administrator can use `GET /project/:projectId/task?assignee=<userId>` to find the blocked user's tasks and reassign open tasks with `PUT /project/:projectId/task/:uuid`. The filter works even when the user has disappeared from the participant list.
+
 ### Profile fields
 
 The same limits apply to registration and profile updates. On `PATCH`, send `null` to clear any field marked optional for registration. Sending `null` for `firstName` or `lastName` returns `400`.
@@ -111,6 +113,10 @@ Project names must contain 1–50 characters and descriptions must contain 1–5
 | `DELETE /projects/:projectId/participants` | Administrator | Revoke memberships for the submitted `userIds`. |
 
 Both `POST` and `DELETE` take a JSON body with `userIds`, an array of 1–100 unique UUID v4 strings. The server processes active accounts and skips other IDs. It returns `400` when the request contains no active accounts. Repeating an addition or removal leaves the membership unchanged.
+
+Removing a regular member immediately revokes access to the project, its tasks, comments, and time entries. Direct requests return `404`, even for tasks the former member authored or was assigned. The project also disappears from their project list and time report. Administrators retain access through their role.
+
+All assignments stay in place. Anyone with project access can view the tasks and filter the [task list](#tasks) by the former member's UUID. The project owner, an administrator, or the task author with project access can edit the task and keep its current assignee.
 
 ```json
 { "userIds": ["e5cfca96-bc87-4d4a-9b6b-65933ccbdf8f"] }
@@ -148,7 +154,7 @@ The same fields are required for `POST` and `PUT`. New tasks start in `new`. Use
 | `name` | Yes | 1–50 characters |
 | `priority` | Yes | `low`, `regular`, or `high` |
 | `estimatedTime` | Yes | Integer from 1 to 4294967295 |
-| `assignee` | Yes | UUID of an active project member with an active account |
+| `assignee` | Yes | User UUID. Creation and reassignment require active project membership and an active account. |
 | `description` | No | 1–5000 characters |
 | `timeStart`, `timeEnd` | No | UTC timestamps in `YYYY-MM-DDTHH:mm:ss[.SSS]Z` format or `null` |
 
@@ -166,6 +172,8 @@ For example, to create a task, send this body to `POST /project/:projectId/task`
 ```
 
 On update, omit a timestamp to keep it or send `null` to clear it. When both bounds are set, `timeEnd` must be on or after `timeStart`. Changing only one bound checks it against the saved value of the other. An invalid range returns `400`. If a concurrent edit makes the range invalid during the write, the server returns `409`.
+
+On `PUT`, send the current assignee UUID to edit other fields even if the account is blocked or the membership has ended. Changing the assignee on a `completed` or `rejected` task returns `409` with the message `Cannot reassign a closed task`. A task in `returned` can be reassigned. If the assignment changes during the edit or the task closes during reassignment, the server returns `409`.
 
 The API stores `estimatedTime` and `timeSpent` as integers without conversion. It does not specify a unit. Clients sharing a project should agree on a common unit.
 

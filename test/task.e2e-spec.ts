@@ -57,6 +57,7 @@ describe('Project task routes (e2e)', () => {
   });
   const queryRunner = dataSource.createQueryRunner();
   const query = jest.spyOn(queryRunner, 'query');
+  const findCurrentTask = jest.spyOn(queryRunner.manager, 'findOne');
   const newUser = (role = UserRole.user) =>
     Object.assign(new User(), { id: randomUUID(), role });
   const admin = newUser(UserRole.admin);
@@ -84,6 +85,7 @@ describe('Project task routes (e2e)', () => {
   const tasksUrl = `/project/${project.id}/task`;
   const taskUrl = `${tasksUrl}/${task.id}`;
   const taskScope = { id: task.id, project: { id: project.id } };
+  const editScope = { ...taskScope, assignee: { id: assignee.id } };
   const repository = {
     manager: dataSource.manager,
     find: jest.fn(),
@@ -125,6 +127,7 @@ describe('Project task routes (e2e)', () => {
     await dataSource.buildMetadatas();
     jest.spyOn(dataSource, 'createQueryRunner').mockReturnValue(queryRunner);
     jest.spyOn(queryRunner, 'release').mockResolvedValue(undefined);
+    findCurrentTask.mockResolvedValue(task);
     query.mockImplementation((sql, parameters = []) => {
       if (['START TRANSACTION', 'COMMIT', 'ROLLBACK'].includes(sql)) {
         db.exec(sql === 'START TRANSACTION' ? 'BEGIN' : sql);
@@ -350,6 +353,29 @@ describe('Project task routes (e2e)', () => {
     expect(query).toHaveBeenLastCalledWith('ROLLBACK');
   });
 
+  it.each([removedMember, suspendedMember])(
+    'preserves the former assignee when editing a completed task',
+    async (former) => {
+      currentUser = owner;
+      repository.findOne.mockResolvedValue({
+        ...task,
+        assignee: former,
+        status: TaskStatusType.completed,
+      });
+      await request(app.getHttpServer())
+        .put(taskUrl)
+        .send({ ...changes, assignee: former.id, description: 'Updated notes' })
+        .expect(200);
+      expect(repository.update).toHaveBeenCalledWith(
+        { ...taskScope, assignee: { id: former.id } },
+        expect.objectContaining({ description: 'Updated notes' }),
+      );
+      expect(repository.update.mock.lastCall?.[1]).not.toHaveProperty(
+        'assignee',
+      );
+    },
+  );
+
   it('lets the task author edit fields within the project', async () => {
     currentUser = author;
     await request(app.getHttpServer())
@@ -358,11 +384,8 @@ describe('Project task routes (e2e)', () => {
       .expect(200);
 
     expect(repository.update).toHaveBeenCalledWith(
-      taskScope,
-      expect.objectContaining({
-        name: changes.name,
-        assignee: { id: assignee.id },
-      }),
+      editScope,
+      expect.objectContaining({ name: changes.name }),
     );
     expect(repository.update.mock.lastCall?.[1]).not.toHaveProperty('status');
   });
@@ -385,7 +408,7 @@ describe('Project task routes (e2e)', () => {
 
     await server.put(taskUrl).send(payload).expect(200);
     expect(repository.update).toHaveBeenCalledWith(
-      taskScope,
+      editScope,
       expect.objectContaining(dates),
     );
   });
@@ -436,7 +459,7 @@ describe('Project task routes (e2e)', () => {
       .send({ ...changes, timeEnd: null })
       .expect(200);
     expect(repository.update).toHaveBeenCalledWith(
-      taskScope,
+      editScope,
       expect.objectContaining({ timeStart: undefined, timeEnd: null }),
     );
   });
@@ -471,6 +494,7 @@ describe('Project task routes (e2e)', () => {
 
   it('returns 404 and rolls back when the task edit matches no row', async () => {
     currentUser = author;
+    findCurrentTask.mockResolvedValueOnce(null);
     repository.update.mockResolvedValue({
       affected: 0,
       generatedMaps: [],
@@ -480,7 +504,7 @@ describe('Project task routes (e2e)', () => {
     await request(app.getHttpServer()).put(taskUrl).send(changes).expect(404);
 
     expect(repository.update).toHaveBeenCalledWith(
-      taskScope,
+      editScope,
       expect.objectContaining({ name: changes.name }),
     );
     expect(query).toHaveBeenLastCalledWith('ROLLBACK');

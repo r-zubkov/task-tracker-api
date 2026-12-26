@@ -58,6 +58,7 @@ describe('Project access (e2e)', () => {
     Object.assign(new User(), { id: randomUUID(), role, isActive: true });
   const member = newUser(UserRole.user);
   const otherMember = newUser(UserRole.user);
+  const assignee = newUser(UserRole.user);
   const suspendedUser = newUser(UserRole.user);
   const admin = newUser(UserRole.admin);
   let currentUser = member;
@@ -106,7 +107,7 @@ describe('Project access (e2e)', () => {
       `INSERT INTO user (id, is_active, role, number, password, first_name, last_name)
        VALUES (?, ?, ?, ?, ?, 'Ada', 'Lovelace')`,
     );
-    for (const user of [member, otherMember, suspendedUser, admin]) {
+    for (const user of [member, otherMember, suspendedUser, admin, assignee]) {
       insertUser.run(
         user.id,
         Number(user !== suspendedUser),
@@ -226,7 +227,10 @@ describe('Project access (e2e)', () => {
         const values = parameters.map((value: unknown) =>
           typeof value === 'boolean' ? Number(value) : value,
         );
-        const statement = db.prepare(sql);
+        // SQLite executes the lookup without MySQL's shared lock clause.
+        const statement = db.prepare(
+          sql.replace(/ (LOCK IN SHARE MODE|FOR SHARE)$/, ''),
+        );
         if (sql.startsWith('UPDATE ')) {
           const { changes } = statement.run(...values);
           return Promise.resolve({ affected: changes });
@@ -410,6 +414,119 @@ describe('Project access (e2e)', () => {
     currentUser = member;
     await server.get(projectUrl).expect(404);
     await server.get(participantsUrl).expect(404);
+  });
+
+  it('keeps task assignments editable after blocking and removing the assignee', async () => {
+    currentUser = admin;
+    const server = request(app.getHttpServer());
+    const tasksUrl = `/project/${otherProject}/task`;
+    const participantsUrl = `/projects/${otherProject}/participants`;
+    const membership = { userIds: [assignee.id] };
+    const openId = randomUUID();
+    const completedId = randomUUID();
+    const taskUrl = `${tasksUrl}/${openId}`;
+    await server
+      .post(participantsUrl)
+      .send({ userIds: [otherMember.id] })
+      .expect(201);
+    await server.post(participantsUrl).send(membership).expect(201);
+    const insertTask = db.prepare(
+      'INSERT INTO task (id, projectId, authorId, assigneeId, status) VALUES (?, ?, ?, ?, ?)',
+    );
+    insertTask.run(openId, otherProject, assignee.id, assignee.id, 'in_work');
+    db.prepare(
+      'INSERT INTO task_time (id, taskId, authorId, time_spent) VALUES (?, ?, ?, ?)',
+    ).run(randomUUID(), openId, assignee.id, 30);
+    insertTask.run(
+      completedId,
+      otherProject,
+      admin.id,
+      assignee.id,
+      'completed',
+    );
+    const changes = {
+      name: 'Review',
+      priority: 'regular',
+      estimatedTime: 30,
+      assignee: assignee.id,
+    };
+
+    await server.delete(`/users/${assignee.id}`).expect(200);
+    await server
+      .put(`${tasksUrl}/${openId}`)
+      .send({ ...changes, description: 'Blocked' })
+      .expect(200);
+    const blockedTask = await server.get(`${tasksUrl}/${openId}`).expect(200);
+    expect(blockedTask.body).toMatchObject({
+      assignee: { id: assignee.id },
+      description: 'Blocked',
+    });
+    await server.post(`/users/${assignee.id}/activate`).expect(201);
+    currentUser = assignee;
+    const reportUrl = `/users/${assignee.id}/tracked-time`;
+    const report = await server.get(reportUrl).expect(200);
+    expect(report.body).toMatchObject([{ id: openId }]);
+    currentUser = admin;
+    await server.delete(participantsUrl).send(membership).expect(200, {
+      success: true,
+      message: 'Participants successfully deleted',
+    });
+    currentUser = assignee;
+    await server
+      .get('/projects')
+      .expect(200, { success: true, entityList: [] });
+    await server.get(`/projects/${otherProject}`).expect(404);
+    await server.get(reportUrl).expect(200, []);
+    const denied = { statusCode: 404, message: 'Project not found' };
+    for (const url of [
+      participantsUrl,
+      tasksUrl,
+      taskUrl,
+      `${taskUrl}/task-comment`,
+      `${taskUrl}/task-time`,
+    ]) {
+      await server.get(url).expect(404, denied);
+    }
+    await server.put(taskUrl).send(changes).expect(404, denied);
+    await server
+      .post(`${taskUrl}/update-status`)
+      .send({ newStatus: 'completed' })
+      .expect(404, denied);
+    currentUser = otherMember;
+    const visible = await server.get(taskUrl).expect(200);
+    expect(visible.body).toMatchObject({
+      assignee: { id: assignee.id },
+      status: 'in_work',
+    });
+    currentUser = admin;
+    await server
+      .put(`${tasksUrl}/${openId}`)
+      .send({ ...changes, description: 'Removed' })
+      .expect(200);
+    const tasks = await server
+      .get(tasksUrl)
+      .query({ assignee: assignee.id })
+      .expect(200);
+    expect(tasks.body).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: openId,
+          status: 'in_work',
+          description: 'Removed',
+        }),
+        expect.objectContaining({ id: completedId, status: 'completed' }),
+      ]),
+    );
+    await server
+      .put(`${tasksUrl}/${completedId}`)
+      .send({ ...changes, assignee: admin.id })
+      .expect(409);
+    await server
+      .put(`${tasksUrl}/${openId}`)
+      .send({ ...changes, assignee: admin.id })
+      .expect(200);
+    const reassigned = await server.get(`${tasksUrl}/${openId}`).expect(200);
+    expect(reassigned.body).toHaveProperty('assignee.id', admin.id);
   });
 
   it('rejects a malformed project ID with 400', async () => {

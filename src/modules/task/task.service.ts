@@ -10,15 +10,17 @@ import {
   EntityManager,
   FindOneOptions,
   FindOptionsWhere,
+  In,
   InsertResult,
   IsNull,
   LessThanOrEqual,
   MoreThanOrEqual,
+  Not,
   Or,
   Repository,
   UpdateResult,
 } from 'typeorm';
-import { Task, TaskStatusType } from './task.entity';
+import { closedTaskStatuses, Task, TaskStatusType } from './task.entity';
 import { DateHelper } from '../../shared/helpers/date.helper';
 import { CreateTaskDto } from './dto/create-task.dto';
 import { UpdateTaskDto } from './dto/update-task.dto';
@@ -180,7 +182,10 @@ export class TaskService {
     user: User,
     uuid: string,
   ): Promise<UpdateResult> {
-    const task = await this.getProjectTask(project.id, uuid, ['author']);
+    const task = await this.getProjectTask(project.id, uuid, [
+      'author',
+      'assignee',
+    ]);
     if (!this.canEditTask(project, user, task)) {
       throw new ForbiddenException('Cannot edit this task');
     }
@@ -212,8 +217,21 @@ export class TaskService {
     }
 
     const assigneeId = assignee.toLowerCase();
+    const reassigning = assigneeId !== task.assignee.id;
+    if (reassigning && closedTaskStatuses.includes(task.status)) {
+      throw new ConflictException('Cannot reassign a closed task');
+    }
+
+    // A concurrent reassignment or completion must not overwrite task history.
+    scope.assignee = { id: task.assignee.id };
+    if (reassigning) {
+      scope.status = Not(In(closedTaskStatuses));
+    }
     return this.taskRepository.manager.transaction(async (manager) => {
-      if (!(await this.isAssigneeActive(manager, project.id, assigneeId))) {
+      if (
+        reassigning &&
+        !(await this.isAssigneeActive(manager, project.id, assigneeId))
+      ) {
         throw new BadRequestException(inactiveAssigneeMessage);
       }
 
@@ -221,14 +239,23 @@ export class TaskService {
         ...fields,
         timeStart: start,
         timeEnd: end,
-        assignee: { id: assigneeId },
+        ...(reassigning && { assignee: { id: assigneeId } }),
       });
       if (!result.affected) {
-        if (scope.timeStart || scope.timeEnd) {
-          await this.getProjectTask(project.id, uuid);
-          throw new ConflictException('Task schedule has changed');
+        const current = await manager.findOne(Task, {
+          where: { id: uuid, project: { id: project.id } },
+          relations: ['assignee'],
+        });
+        if (!current) {
+          throw new NotFoundException('Task not found');
         }
-        throw new NotFoundException('Task not found');
+        if (
+          current.assignee.id !== task.assignee.id ||
+          (reassigning && closedTaskStatuses.includes(current.status))
+        ) {
+          throw new ConflictException('Task status or assignment has changed');
+        }
+        throw new ConflictException('Task schedule has changed');
       }
       return result;
     });

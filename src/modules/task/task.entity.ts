@@ -25,6 +25,11 @@ export enum TaskStatusType {
   returned = 'returned',
 }
 
+export const closedTaskStatuses = [
+  TaskStatusType.completed,
+  TaskStatusType.rejected,
+];
+
 @Entity()
 export class Task {
   @PrimaryGeneratedColumn('uuid')
