@@ -12,22 +12,20 @@
 
 ## Responses
 
-Successful `POST` requests return `201`. Successful `GET` and `DELETE` requests return `200`. Updates return `200` for users and projects and `204` for tasks, comments, and time entries.
-
-| Route group | Response body |
-| --- | --- |
-| User profiles, project details, and lists of users, projects, or participants | `success: true` with `entity` for one record or `entityList` for a list. |
-| Authentication, user, project, and participant writes | `success: true` and `message`. For `PATCH`, the message is `Entity successfully updated`. Project creation also returns generated fields in `entity`. Sign-in adds `authToken`. |
-| User time report | An array of tasks with time entries. |
-| Task, comment, and time entry reads | A single object for a detail request or a [page](#pagination) for a list. |
-| Task, comment, and time entry creation | A JSON object with the new record's UUID in `id`. |
-| Task, comment, and time entry updates, including status changes | Empty response body. Use the detail route to read the updated record. |
+| Operation | Status | Response body |
+| --- | --- | --- |
+| Read a record | `200` | The record as a JSON object. |
+| List records | `200` | A [page](#pagination) with `items` and `nextOffset`. |
+| Read a personal time report | `200` | An array of tasks with time entries. |
+| Sign in | `200` | An object with `accessToken` and `expiresIn`. |
+| Register or create a project, task, comment, or time entry | `201` | An object with the new record's UUID in `id`. |
+| Edit a record, change its status, promote a user, or change project membership | `204` | Empty body. Use the corresponding read route to see the result. |
 
 User objects nested in project, task, comment, time entry, and time report responses contain only `id`, `firstName`, and `lastName`. Use the user profile endpoint for additional profile fields when you have permission to read them.
 
 ### Pagination
 
-Task, comment, and time entry lists use the same query parameters. The server applies the task assignee filter before paging and orders records by ascending `id`.
+User, project, participant, task, comment, and time entry lists accept the same query parameters. The server applies access checks and filters before paging. Users and projects are ordered by `created` descending, then by `id` ascending. Participants, tasks, comments, and time entries are ordered by `id` ascending.
 
 | Parameter | Default | Accepted values |
 | --- | --- | --- |
@@ -73,19 +71,24 @@ Example request for `POST /auth/sign-up`
 { "email": "alex@example.com", "password": "example-pass", "firstName": "Alex", "lastName": "Lee" }
 ```
 
+Registration returns `201` with the new user ID.
+
+```json
+{ "id": "e5cfca96-bc87-4d4a-9b6b-65933ccbdf8f" }
+```
+
 Example request for `POST /auth/sign-in`
 
 ```json
 { "email": "alex@example.com", "password": "example-pass" }
 ```
 
-The `201` response includes the token lifetime in seconds as a **string**. Use only the value of `authToken.accessToken` after `Bearer`.
+The `200` sign-in response includes the token lifetime in seconds as a **string**. Use only the value of `accessToken` after `Bearer`.
 
 ```json
 {
-  "success": true,
-  "message": "Success",
-  "authToken": { "accessToken": "<accessToken>", "expiresIn": "3600" }
+  "accessToken": "<accessToken>",
+  "expiresIn": "3600"
 }
 ```
 
@@ -95,15 +98,15 @@ The API checks the current account status, role, and token version on each reque
 
 | Method and path | Access | Request and result |
 | --- | --- | --- |
-| `GET /users` | Administrator | List users in `entityList`. |
-| `GET /users/:uuid` | Account owner or administrator | Read a profile in `entity`. |
+| `GET /users` | Administrator | List users in `items`. |
+| `GET /users/:uuid` | Account owner or administrator | Read a profile. |
 | `GET /users/:uuid/tracked-time` | Account owner or administrator | Return all time entries authored by the requested user. See [Personal time report](#personal-time-report). No entries return `[]`. |
 | `PATCH /users/:uuid` | Account owner or administrator | Update one or more [profile fields](#profile-fields). |
 | `POST /users/:uuid/promote` | Administrator | Grant the `admin` role to an active account. Send the user's UUID in the path with an empty body. |
 | `DELETE /users/:uuid` | Administrator | Block the account and revoke its access tokens. |
 | `POST /users/:uuid/activate` | Administrator | Reactivate the account so the user can sign in again. |
 
-Promotion returns `201` with `{"success":true,"message":"User is an administrator"}`, including on repeat requests.
+Promotion returns `204` with an empty body, including on repeat requests.
 The new role takes effect on the next request with the user's existing token. An invalid UUID returns `400`,
 an unauthenticated request returns `401`, a regular user receives `403`, and an unknown UUID returns `404`.
 For a blocked account, the API returns `409` with `{"statusCode":409,"message":"Cannot promote a blocked user","error":"Conflict"}`.
@@ -149,8 +152,8 @@ The same limits apply to registration and profile updates. On `PATCH`, send `nul
 
 | Method and path | Access | Request and result |
 | --- | --- | --- |
-| `GET /projects` | Signed-in user | List accessible projects in `entityList`. |
-| `GET /projects/:uuid` | Project access | Read a project in `entity`. |
+| `GET /projects` | Signed-in user | List accessible projects in `items`. |
+| `GET /projects/:uuid` | Project access | Read a project. |
 | `POST /projects` | Administrator | Create a project with `name` and optional `description`. The caller becomes the owner. |
 | `PATCH /projects/:uuid` | Administrator | Update `name`, `description`, or both. |
 | `POST /projects/:uuid/suspend` | Administrator | Suspend the project. |
@@ -162,15 +165,15 @@ Project names must contain 1–50 characters and descriptions must contain 1–5
 
 | Method and path | Access | Request and result |
 | --- | --- | --- |
-| `GET /projects/:projectId/participants` | Project access | List active members with active accounts in `entityList`. Each entry contains `id`, `firstName`, and `lastName`. |
+| `GET /projects/:projectId/participants` | Project access | List active members with active accounts in `items`. Each entry contains `id`, `firstName`, and `lastName`. |
 | `POST /projects/:projectId/participants` | Administrator | Add or restore memberships for the submitted `userIds`. |
 | `DELETE /projects/:projectId/participants` | Administrator | Revoke memberships for the submitted `userIds`. |
 
 Both `POST` and `DELETE` take a JSON body with `userIds`, an array of 1–100 unique UUID v4 strings. Each request applies to the entire batch. If any ID is unknown, the server returns `400` with `{"statusCode":400,"message":"Invalid request"}` and leaves all memberships unchanged.
 
-On `POST`, every account must also be active. A blocked account triggers the same `400` response. Success returns `201` with `{"success":true,"message":"Participants successfully added"}`.
+On `POST`, every account must also be active. A blocked account triggers the same `400` response. Success returns `204` with an empty body.
 
-On `DELETE`, administrators can revoke membership for a blocked account. Activating the account later does not restore that membership. Success returns `200` with `{"success":true,"message":"Participants successfully deleted"}`. Repeating either operation succeeds when all accounts meet the same requirements.
+On `DELETE`, administrators can revoke membership for a blocked account. Activating the account later does not restore that membership. Success returns `204` with an empty body. Repeating either operation succeeds when all accounts meet the same requirements.
 
 Removing a regular member immediately revokes access to the project, its tasks, comments, and time entries. Direct requests return `404`, even for tasks the former member authored or was assigned. The project disappears from their project list. Their [personal time report](#personal-time-report) still includes the date and duration of every entry they recorded there. Administrators retain access through their role.
 
@@ -184,10 +187,10 @@ For example, `GET /projects/:projectId/participants` could return the following 
 
 ```json
 {
-  "success": true,
-  "entityList": [
+  "items": [
     { "id": "e5cfca96-bc87-4d4a-9b6b-65933ccbdf8f", "firstName": "Alex", "lastName": "Lee" }
-  ]
+  ],
+  "nextOffset": null
 }
 ```
 
@@ -321,7 +324,7 @@ Both comment and time entry routes check that the task belongs to the project an
 $api = 'http://localhost:3000'
 $login = @{ email = 'alex@example.com'; password = 'example-pass' }
 $session = Invoke-RestMethod "$api/auth/sign-in" -Method Post -ContentType 'application/json' -Body ($login | ConvertTo-Json)
-$headers = @{ Authorization = "Bearer $($session.authToken.accessToken)" }
+$headers = @{ Authorization = "Bearer $($session.accessToken)" }
 Invoke-RestMethod "$api/projects" -Headers $headers | ConvertTo-Json -Depth 10
 ```
 
@@ -334,7 +337,7 @@ Invoke-RestMethod "$api/projects" -Headers $headers | ConvertTo-Json -Depth 10
 api=http://localhost:3000
 token=$(curl -sS "$api/auth/sign-in" -H 'Content-Type: application/json' \
   -d '{"email":"alex@example.com","password":"example-pass"}' \
-  | node -p "JSON.parse(require('node:fs').readFileSync(0, 'utf8')).authToken.accessToken")
+  | node -p "JSON.parse(require('node:fs').readFileSync(0, 'utf8')).accessToken")
 
 curl -sS "$api/projects" -H "Authorization: Bearer $token"
 ```
@@ -344,7 +347,7 @@ curl -sS "$api/projects" -H "Authorization: Bearer $token"
 **Expected result** — a new account has an empty project list.
 
 ```json
-{ "success": true, "entityList": [] }
+{ "items": [], "nextOffset": null }
 ```
 
 Keep this terminal open for the next step.
@@ -366,4 +369,10 @@ curl -sS "$api/projects" -H "Authorization: Bearer $token" \
   -H 'Content-Type: application/json' -d '{"name":"Release planning"}'
 ```
 
-Run `GET /projects` again to find the project ID. Use `GET /users` to find the assignee's ID, then [add them as a participant](#project-participants) before [creating a task](#task-fields). Even the project owner needs an active membership to be assigned a task.
+The `201` response contains the project ID.
+
+```json
+{ "id": "4072af46-126e-4e16-9b82-9a9f0c63ff4e" }
+```
+
+Use `GET /users` to find the assignee's ID in `items`, then [add them as a participant](#project-participants) before [creating a task](#task-fields). Even the project owner needs an active membership to be assigned a task.

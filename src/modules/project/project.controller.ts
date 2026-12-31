@@ -1,7 +1,10 @@
+import { PageQueryDto } from '../../shared/dto/page-query.dto';
 import {
   Body,
   Controller,
   Get,
+  HttpCode,
+  Query,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -21,8 +24,12 @@ export class ProjectController {
   constructor(private readonly projectService: ProjectService) {}
 
   @Get()
-  getAll(@Req() request: AuthenticatedRequest) {
-    return this.projectService.getAll(request.user);
+  getAll(
+    @Req() request: AuthenticatedRequest,
+    @Query(new ValidationPipe({ transform: true, whitelist: true }))
+    page: PageQueryDto,
+  ) {
+    return this.projectService.getAll(request.user, page);
   }
 
   @Get(':uuid')
@@ -43,6 +50,7 @@ export class ProjectController {
   }
 
   @Patch(':uuid')
+  @HttpCode(204)
   @Role(UserRole.admin)
   update(
     @Body(new ValidationPipe()) project: UpdateProjectDto,
@@ -52,12 +60,14 @@ export class ProjectController {
   }
 
   @Post(':uuid/suspend')
+  @HttpCode(204)
   @Role(UserRole.admin)
   suspend(@Param('uuid', ParseUUIDPipe) uuid: string) {
     return this.projectService.delete(uuid);
   }
 
   @Post(':uuid/activate')
+  @HttpCode(204)
   @Role(UserRole.admin)
   activate(@Param('uuid', ParseUUIDPipe) uuid: string) {
     return this.projectService.restore(uuid);

@@ -5,11 +5,6 @@ import { CreateUserDto } from '../user/dto/create-user.dto';
 import { User } from '../user/user.entity';
 import { LoginUserDto } from '../user/dto/login-user.dto';
 import { ConfigService } from '@nestjs/config';
-import {
-  ApiActionResponse,
-  ApiAuthToken,
-  ApiResponseHelper,
-} from '../../shared/helpers/api-response.helper';
 
 @Injectable()
 export class AuthService {
@@ -19,12 +14,9 @@ export class AuthService {
     private readonly configService: ConfigService,
   ) {}
 
-  async signUp(
-    userDto: CreateUserDto,
-  ): Promise<ApiActionResponse | HttpException> {
+  async signUp(userDto: CreateUserDto): Promise<{ id: string }> {
     try {
-      await this.usersService.create(userDto);
-      return ApiResponseHelper.successAction('User successfully registered');
+      return await this.usersService.create(userDto);
     } catch {
       throw new HttpException(
         'An error occurred while registering user',
@@ -33,20 +25,12 @@ export class AuthService {
     }
   }
 
-  async signIn(loginUserDto: LoginUserDto): Promise<ApiActionResponse> {
-    const user = await this.usersService.findByEmail(loginUserDto);
-    const token = this._createToken(user);
-
-    return ApiResponseHelper.successAction('Success', null, {
-      authToken: token,
-    });
-  }
-
-  private _createToken({ id, tokenVersion }: User): ApiAuthToken {
-    const accessToken = this.jwtService.sign({ sub: id, tokenVersion });
+  async signIn(loginUserDto: LoginUserDto) {
+    const { id, tokenVersion } =
+      await this.usersService.findByEmail(loginUserDto);
     return {
-      expiresIn: this.configService.get<string>('AUTH_EXPIRESIN'),
-      accessToken,
+      accessToken: this.jwtService.sign({ sub: id, tokenVersion }),
+      expiresIn: this.configService.getOrThrow<string>('AUTH_EXPIRESIN'),
     };
   }
 

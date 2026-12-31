@@ -179,7 +179,7 @@ export class TaskService {
         author: { id: user.id },
         assignee: { id: assigneeId },
       });
-      return createdId(result);
+      return createdId(result.identifiers[0]?.id);
     });
   }
 

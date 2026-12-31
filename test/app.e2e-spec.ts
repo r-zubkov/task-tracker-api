@@ -1,6 +1,7 @@
-import { INestApplication } from '@nestjs/common';
+import { ClassSerializerInterceptor, INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
+import { Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { getDataSourceToken, getRepositoryToken } from '@nestjs/typeorm';
 import { hashSync } from 'bcryptjs';
@@ -18,9 +19,12 @@ describe('AppModule (e2e)', () => {
   };
   const credentials = { email: 'admin@example.com', password: '123456' };
   const newUser = { ...credentials, firstName: 'Ada', lastName: 'Lovelace' };
-  const insertUser = jest
-    .fn()
-    .mockResolvedValue({ identifiers: [], generatedMaps: [], raw: [] });
+  const registeredId = '9297ff74-80e9-4ad0-9cb6-9bd59cb4b7f4';
+  const insertUser = jest.fn().mockResolvedValue({
+    identifiers: [{ id: registeredId }],
+    generatedMaps: [],
+    raw: [],
+  });
   const admin = Object.assign(new User(), {
     id: '5fa10166-e8c5-41a9-9565-061dcd715b7e',
     email: credentials.email,
@@ -90,7 +94,16 @@ describe('AppModule (e2e)', () => {
             ) ?? null,
           ),
         createQueryBuilder: () => ({
-          orderBy: () => ({ getMany: () => Promise.resolve([admin]) }),
+          orderBy: () => ({
+            addOrderBy: () => ({
+              skip: (offset: number) => ({
+                take: (limit: number) => ({
+                  getMany: () =>
+                    Promise.resolve([admin].slice(offset, offset + limit)),
+                }),
+              }),
+            }),
+          }),
           update: () => ({
             set: (changes: {
               isActive: boolean;
@@ -123,6 +136,9 @@ describe('AppModule (e2e)', () => {
       .useValue(new ConfigService(authConfig))
       .compile();
     app = moduleFixture.createNestApplication();
+    app.useGlobalInterceptors(
+      new ClassSerializerInterceptor(app.get(Reflector)),
+    );
     await app.init();
   });
 
@@ -150,7 +166,7 @@ describe('AppModule (e2e)', () => {
     await request(app.getHttpServer())
       .post('/auth/sign-up')
       .send({ ...newUser, birthDate })
-      .expect(201, { success: true, message: 'User successfully registered' });
+      .expect(201, { id: registeredId });
 
     expect(insertUser).toHaveBeenLastCalledWith({ ...newUser, birthDate });
   });
@@ -220,19 +236,13 @@ describe('AppModule (e2e)', () => {
     const response = await request(app.getHttpServer())
       .post('/auth/sign-in')
       .send(login)
-      .expect(201);
+      .expect(200);
 
-    const signInBody: unknown = response.body;
-    assert(
-      signInBody && typeof signInBody === 'object' && 'authToken' in signInBody,
-    );
-    const { authToken } = signInBody;
-    assert(
-      authToken && typeof authToken === 'object' && 'accessToken' in authToken,
-    );
-    const { accessToken } = authToken;
+    const body: unknown = response.body;
+    assert(body && typeof body === 'object' && 'accessToken' in body);
+    const { accessToken } = body;
     assert(typeof accessToken === 'string');
-    expect(authToken).toEqual({
+    expect(body).toEqual({
       expiresIn: authConfig.AUTH_EXPIRESIN,
       accessToken,
     });
@@ -254,14 +264,17 @@ describe('AppModule (e2e)', () => {
       .expect(200);
 
     const usersBody: unknown = users.body;
-    expect(usersBody).toHaveProperty('entityList', [
-      {
-        id: admin.id,
-        email: admin.email,
-        isActive: true,
-        role: UserRole.admin,
-      },
-    ]);
+    expect(usersBody).toEqual({
+      nextOffset: null,
+      items: [
+        {
+          id: admin.id,
+          email: admin.email,
+          isActive: true,
+          role: UserRole.admin,
+        },
+      ],
+    });
   });
 
   it('checks the current role and account status on requests using an issued JWT', async () => {
@@ -308,10 +321,7 @@ describe('AppModule (e2e)', () => {
     expect(secondAdmin.role).toBe(UserRole.user);
     secondAdmin.isActive = true;
     const promote = () =>
-      server.post(url).auth(token, { type: 'bearer' }).expect(201, {
-        success: true,
-        message: 'User is an administrator',
-      });
+      server.post(url).auth(token, { type: 'bearer' }).expect(204, '');
     await promote();
     expect(secondAdmin.role).toBe(UserRole.admin);
     await promote();
@@ -344,7 +354,7 @@ describe('AppModule (e2e)', () => {
     await server
       .delete(`/users/${admin.id}`)
       .auth(token, { type: 'bearer' })
-      .expect(200, { success: true, message: 'User successfully blocked' });
+      .expect(204, '');
     await server.get('/users').auth(token, { type: 'bearer' }).expect(401);
   });
 
@@ -363,12 +373,12 @@ describe('AppModule (e2e)', () => {
     await server
       .delete(userUrl)
       .auth(operatorToken, { type: 'bearer' })
-      .expect(200);
+      .expect(204, '');
     await users(token).expect(401);
     await server
       .post(`${userUrl}/activate`)
       .auth(operatorToken, { type: 'bearer' })
-      .expect(201);
+      .expect(204, '');
     await users(token).expect(401);
     await users(await signIn()).expect(200);
   });

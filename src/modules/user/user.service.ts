@@ -1,3 +1,5 @@
+import type { PageQueryDto } from '../../shared/dto/page-query.dto';
+import { Page } from '../../shared/helpers/page.helper';
 import {
   ConflictException,
   ForbiddenException,
@@ -13,12 +15,6 @@ import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { LoginUserDto } from './dto/login-user.dto';
 import * as bcrypt from 'bcryptjs';
-import {
-  ApiActionResponse,
-  ApiEntityResponse,
-  ApiListResponse,
-  ApiResponseHelper,
-} from '../../shared/helpers/api-response.helper';
 import { CrudService } from '../../core/services/crud.service';
 import { ProjectService } from '../project/project.service';
 import { Task } from '../task/task.entity';
@@ -70,14 +66,11 @@ export class UserService extends CrudService<User> {
     return query;
   }
 
-  async getAll(user: User): Promise<ApiListResponse> {
-    return this.getEntityList(user);
+  async getAll(user: User, page: PageQueryDto): Promise<Page<User>> {
+    return this.getEntityList(user, page);
   }
 
-  async get(
-    user: User,
-    uuid: string,
-  ): Promise<ApiEntityResponse | HttpException> {
+  async get(user: User, uuid: string): Promise<User> {
     const userId = uuid.toLowerCase();
     this.assertCanReadUserData(user, userId);
     return this.getEntity(user, userId);
@@ -140,9 +133,7 @@ export class UserService extends CrudService<User> {
     return user.isAdmin || user.id.toLowerCase() === userId;
   }
 
-  async create(
-    user: CreateUserDto,
-  ): Promise<ApiActionResponse | HttpException> {
+  async create(user: CreateUserDto): Promise<{ id: string }> {
     return this.createEntity(user);
   }
 
@@ -150,7 +141,7 @@ export class UserService extends CrudService<User> {
     actor: User,
     user: UpdateUserDto,
     userUUID: string,
-  ): Promise<ApiActionResponse | HttpException> {
+  ): Promise<void> {
     const userId = userUUID.toLowerCase();
     if (!this.canAccessProfile(actor, userId)) {
       throw new ForbiddenException();
@@ -159,7 +150,7 @@ export class UserService extends CrudService<User> {
     return this.updateEntity(user, userId);
   }
 
-  async promote(uuid: string): Promise<ApiActionResponse> {
+  async promote(uuid: string): Promise<void> {
     const id = uuid.toLowerCase();
     return this.repository.manager.transaction(async (manager) => {
       const users = manager.getRepository(User);
@@ -177,11 +168,10 @@ export class UserService extends CrudService<User> {
       if (user.role !== UserRole.admin) {
         await users.update(id, { role: UserRole.admin });
       }
-      return ApiResponseHelper.successAction('User is an administrator');
     });
   }
 
-  async delete(uuid: string): Promise<ApiActionResponse | HttpException> {
+  async delete(uuid: string): Promise<void> {
     const userId = uuid.toLowerCase();
     return this.repository.manager.transaction(async (manager) => {
       const users = manager.getRepository(User);
@@ -203,21 +193,14 @@ export class UserService extends CrudService<User> {
         userId,
         { isActive: false, tokenVersion: () => 'token_version + 1' },
         'User',
-        'blocked',
         'blocking',
         users,
       );
     });
   }
 
-  async restore(uuid: string): Promise<ApiActionResponse | HttpException> {
-    return this.updateStatus(
-      uuid,
-      { isActive: true },
-      'User',
-      'activated',
-      'activating',
-    );
+  async restore(uuid: string): Promise<void> {
+    return this.updateStatus(uuid, { isActive: true }, 'User', 'activating');
   }
 
   async findByEmail({ email, password }: LoginUserDto): Promise<User> {

@@ -2,12 +2,9 @@ import { ObjectLiteral, Repository, SelectQueryBuilder } from 'typeorm';
 import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { User } from '../../modules/user/user.entity';
 import { HttpException, HttpStatus, NotFoundException } from '@nestjs/common';
-import {
-  ApiActionResponse,
-  ApiEntityResponse,
-  ApiListResponse,
-  ApiResponseHelper,
-} from '../../shared/helpers/api-response.helper';
+import type { PageQueryDto } from '../../shared/dto/page-query.dto';
+import { createdId } from '../../shared/helpers/created-id.helper';
+import { Page, pageOptions, toPage } from '../../shared/helpers/page.helper';
 
 export abstract class CrudService<Entity extends ObjectLiteral> {
   protected abstract entityAlias: string;
@@ -19,53 +16,44 @@ export abstract class CrudService<Entity extends ObjectLiteral> {
     uuid?: string,
   ): SelectQueryBuilder<Entity>;
 
-  async getEntity(
-    user: User,
-    uuid: string,
-    notFoundMsg?: string,
-  ): Promise<ApiEntityResponse | HttpException> {
+  protected async getEntity(user: User, uuid: string): Promise<Entity> {
     const entity = await this.buildEntityReadQuery(user, uuid).getOne();
-
     if (!entity) {
-      throw new HttpException(
-        notFoundMsg || 'Entity not found',
-        HttpStatus.NOT_FOUND,
-      );
+      throw new NotFoundException('Entity not found');
     }
-
-    return ApiResponseHelper.entity(entity);
+    return entity;
   }
 
-  async getEntityList(user: User): Promise<ApiListResponse> {
-    const query = this.buildEntityReadQuery(user);
-
-    const result = await query
+  protected async getEntityList(
+    user: User,
+    page: PageQueryDto,
+  ): Promise<Page<Entity>> {
+    const { skip, take } = pageOptions(page);
+    const rows = await this.buildEntityReadQuery(user)
       .orderBy(`${this.entityAlias}.created`, 'DESC')
+      .addOrderBy(`${this.entityAlias}.id`, 'ASC')
+      .skip(skip)
+      .take(take)
       .getMany();
-    return ApiResponseHelper.list(result);
+    return toPage(rows, page);
   }
 
-  async createEntity(
+  protected async createEntity(
     entity: QueryDeepPartialEntity<Entity>,
-  ): Promise<ApiActionResponse | HttpException> {
-    try {
-      const result = await this.repository.insert(entity);
-      return ApiResponseHelper.successAction(
-        'Entity successfully created',
-        result,
-      );
-    } catch {
+  ): Promise<{ id: string }> {
+    const result = await this.repository.insert(entity).catch(() => {
       throw new HttpException(
         'An error occurred while creating entity',
         HttpStatus.BAD_REQUEST,
       );
-    }
+    });
+    return createdId(result.identifiers[0]?.id);
   }
 
-  async updateEntity(
+  protected async updateEntity(
     entity: QueryDeepPartialEntity<Entity>,
     entityUUID: string,
-  ): Promise<ApiActionResponse | HttpException> {
+  ): Promise<void> {
     if (Object.values(entity).every((value) => value === undefined)) {
       throw new HttpException('No fields to update', HttpStatus.BAD_REQUEST);
     }
@@ -81,20 +69,15 @@ export abstract class CrudService<Entity extends ObjectLiteral> {
     if (!result.affected) {
       throw new NotFoundException('Entity not found');
     }
-    return ApiResponseHelper.successAction(
-      'Entity successfully updated',
-      result,
-    );
   }
 
   protected async updateStatus(
     uuid: string,
     status: QueryDeepPartialEntity<Entity> & { isActive: boolean },
     entityName: string,
-    completedText: string,
     progressingText: string,
     repository = this.repository,
-  ): Promise<ApiActionResponse | HttpException> {
+  ): Promise<void> {
     const result = await repository
       .createQueryBuilder()
       .update()
@@ -120,10 +103,5 @@ export abstract class CrudService<Entity extends ObjectLiteral> {
       }
       throw new HttpException('Invalid request', HttpStatus.BAD_REQUEST);
     }
-
-    return ApiResponseHelper.successAction(
-      `${entityName} successfully ${completedText}`,
-      result,
-    );
   }
 }

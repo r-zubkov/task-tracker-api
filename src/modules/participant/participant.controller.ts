@@ -1,8 +1,11 @@
+import { PageQueryDto } from '../../shared/dto/page-query.dto';
 import {
   Body,
   Controller,
   Delete,
   Get,
+  HttpCode,
+  Query,
   Post,
   Req,
   UseGuards,
@@ -21,11 +24,16 @@ export class ParticipantController {
   constructor(private readonly participantService: ParticipantService) {}
 
   @Get()
-  getAll(@Req() request: ProjectRequest) {
-    return this.participantService.getAll(request.project);
+  getAll(
+    @Req() request: ProjectRequest,
+    @Query(new ValidationPipe({ transform: true, whitelist: true }))
+    page: PageQueryDto,
+  ) {
+    return this.participantService.getAll(request.project, page);
   }
 
   @Post()
+  @HttpCode(204)
   @Role(UserRole.admin)
   addParticipant(
     @Body(new ValidationPipe()) projectParticipants: ProjectParticipantsDto,
@@ -38,6 +46,7 @@ export class ParticipantController {
   }
 
   @Delete()
+  @HttpCode(204)
   @Role(UserRole.admin)
   deleteParticipants(
     @Body(new ValidationPipe()) projectParticipants: ProjectParticipantsDto,

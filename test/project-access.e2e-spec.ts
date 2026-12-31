@@ -193,7 +193,7 @@ describe('Project access (e2e)', () => {
       ).run(id, owner.id, name);
       return Promise.resolve({
         identifiers: [{ id }],
-        generatedMaps: [{ id }],
+        generatedMaps: [],
         raw: [],
       });
     });
@@ -305,7 +305,36 @@ describe('Project access (e2e)', () => {
       .expect(200);
 
     expect(response.body).toMatchObject({
-      entityList: [{ id: memberProject }],
+      items: [{ id: memberProject }],
+      nextOffset: null,
+    });
+  });
+
+  it('paginates visible projects and active participants and validates page limits', async () => {
+    const server = request(app.getHttpServer());
+    const url = `/projects/${memberProject}/participants`;
+    for (const list of ['/projects', '/users', url]) {
+      if (list === '/users') currentUser = admin;
+      await server.get(list).query({ limit: 0 }).expect(400);
+      currentUser = member;
+    }
+    await server
+      .get('/projects')
+      .query({ offset: 1 })
+      .expect(200, { items: [], nextOffset: null });
+    const ids = [member.id, otherMember.id].sort();
+    const first = await server.get(url).query({ limit: 1 }).expect(200);
+    expect(first.body).toMatchObject({
+      items: [{ id: ids[0] }],
+      nextOffset: 1,
+    });
+    const last = await server
+      .get(url)
+      .query({ limit: 1, offset: 1 })
+      .expect(200);
+    expect(last.body).toMatchObject({
+      items: [{ id: ids[1] }],
+      nextOffset: null,
     });
   });
 
@@ -384,9 +413,9 @@ describe('Project access (e2e)', () => {
       lastName: 'Lovelace',
     });
     const projects = await server.get('/projects').expect(200);
-    expect(projects.body).toHaveProperty('entityList.0.owner', summary(admin));
+    expect(projects.body).toHaveProperty('items.0.owner', summary(admin));
     const project = await server.get(`/projects/${memberProject}`).expect(200);
-    expect(project.body).toHaveProperty('entity.owner', summary(admin));
+    expect(project.body).toHaveProperty('owner', summary(admin));
 
     const tasksUrl = `/projects/${memberProject}/tasks`;
     const taskUrl = `${tasksUrl}/${visibleTask}`;
@@ -442,12 +471,10 @@ describe('Project access (e2e)', () => {
     const name = 'Membership lifecycle';
     const created = await server.post('/projects').send({ name }).expect(201);
     const body: unknown = created.body;
-    expect(body).toHaveProperty('success', true);
-    assert(body && typeof body === 'object' && 'entity' in body);
-    const { entity } = body;
-    assert(entity && typeof entity === 'object' && 'id' in entity);
-    assert(typeof entity.id === 'string');
-    const projectUrl = `/projects/${entity.id}`;
+    assert(body && typeof body === 'object' && 'id' in body);
+    assert(typeof body.id === 'string');
+    expect(body).toEqual({ id: body.id });
+    const projectUrl = `/projects/${body.id}`;
     const participantsUrl = `${projectUrl}/participants`;
     const membership = { userIds: [member.id] };
 
@@ -455,16 +482,16 @@ describe('Project access (e2e)', () => {
     await server.get(projectUrl).expect(404);
 
     currentUser = admin;
-    await server.post(participantsUrl).send(membership).expect(201);
+    await server.post(participantsUrl).send(membership).expect(204, '');
 
     currentUser = member;
     const project = await server.get(projectUrl).expect(200);
-    expect(project.body).toHaveProperty('entity.name', name);
+    expect(project.body).toHaveProperty('name', name);
     const participants = await server.get(participantsUrl).expect(200);
-    expect(participants.body).toHaveProperty('entityList.0.id', member.id);
+    expect(participants.body).toHaveProperty('items.0.id', member.id);
 
     currentUser = admin;
-    await server.delete(participantsUrl).send(membership).expect(200);
+    await server.delete(participantsUrl).send(membership).expect(204, '');
 
     currentUser = member;
     await server.get(projectUrl).expect(404);
@@ -488,28 +515,25 @@ describe('Project access (e2e)', () => {
         .send({ userIds: [member.id, id] })
         .expect(400, invalid);
     }
-    await server.get(url).expect(200, { success: true, entityList: [] });
+    await server.get(url).expect(200, { items: [], nextOffset: null });
 
     const membership = { userIds: [member.id, otherMember.id] };
-    await server.post(url).send(membership).expect(201, {
-      success: true,
-      message: 'Participants successfully added',
-    });
+    await server.post(url).send(membership).expect(204, '');
     await server
       .delete(url)
       .send({ userIds: [member.id, missing] })
       .expect(400, invalid);
     const participants = await server.get(url).expect(200);
-    expect(participants.body).toMatchObject({ success: true });
+    expect(participants.body).toMatchObject({ nextOffset: null });
     expect(participants.body).toHaveProperty(
-      'entityList',
+      'items',
       expect.arrayContaining([
         expect.objectContaining({ id: member.id }),
         expect.objectContaining({ id: otherMember.id }),
       ]),
     );
-    await server.delete(url).send(membership).expect(200);
-    await server.delete(url).send(membership).expect(200);
+    await server.delete(url).send(membership).expect(204, '');
+    await server.delete(url).send(membership).expect(204, '');
   });
 
   it('keeps task assignments editable after blocking and removing the assignee', async () => {
@@ -524,8 +548,8 @@ describe('Project access (e2e)', () => {
     await server
       .post(participantsUrl)
       .send({ userIds: [otherMember.id] })
-      .expect(201);
-    await server.post(participantsUrl).send(membership).expect(201);
+      .expect(204, '');
+    await server.post(participantsUrl).send(membership).expect(204, '');
     const insertTask = db.prepare(
       'INSERT INTO task (id, projectId, authorId, assigneeId, status) VALUES (?, ?, ?, ?, ?)',
     );
@@ -554,7 +578,7 @@ describe('Project access (e2e)', () => {
     const report = await server.get(reportUrl).expect(200);
     expect(report.body).toMatchObject([{ id: openId }]);
     currentUser = admin;
-    await server.delete(`/users/${assignee.id}`).expect(200);
+    await server.delete(`/users/${assignee.id}`).expect(204, '');
     await server
       .put(`${tasksUrl}/${openId}`)
       .send({ ...changes, description: 'Blocked' })
@@ -564,15 +588,10 @@ describe('Project access (e2e)', () => {
       assignee: { id: assignee.id },
       description: 'Blocked',
     });
-    await server.delete(participantsUrl).send(membership).expect(200, {
-      success: true,
-      message: 'Participants successfully deleted',
-    });
-    await server.post(`/users/${assignee.id}/activate`).expect(201);
+    await server.delete(participantsUrl).send(membership).expect(204, '');
+    await server.post(`/users/${assignee.id}/activate`).expect(204, '');
     currentUser = assignee;
-    await server
-      .get('/projects')
-      .expect(200, { success: true, entityList: [] });
+    await server.get('/projects').expect(200, { items: [], nextOffset: null });
     await server.get(`/projects/${otherProject}`).expect(404);
     const afterRemoval = await server.get(reportUrl).expect(200);
     const entries: unknown = expect.arrayContaining([
@@ -680,7 +699,7 @@ describe('Project access (e2e)', () => {
     await server
       .patch(`/projects/${otherProject}`)
       .send({ name: 'New name' })
-      .expect(200, { success: true, message: 'Entity successfully updated' });
+      .expect(204, '');
   });
 
   it('updates only the project description and still requires a name on creation', async () => {
@@ -691,18 +710,17 @@ describe('Project access (e2e)', () => {
 
     currentUser = admin;
     await server.post('/projects').send({ description }).expect(400);
-    await server.patch(url).send({ name: 'Roadmap' }).expect(200);
-    await server.patch(url).send({ description }).expect(200, {
-      success: true,
-      message: 'Entity successfully updated',
-    });
+    await server.patch(url).send({ name: 'Roadmap' }).expect(204, '');
+    await server.patch(url).send({ description }).expect(204, '');
     await server.patch(url).send({ name: null }).expect(400);
     await server.patch(url).send({ description: '' }).expect(400);
     await server.patch(url).send({}).expect(400);
 
     const project = await server.get(url).expect(200);
     expect(project.body).toMatchObject({
-      entity: { name: 'Roadmap', description, owner: { id: admin.id } },
+      name: 'Roadmap',
+      description,
+      owner: { id: admin.id },
     });
   });
 
@@ -716,27 +734,25 @@ describe('Project access (e2e)', () => {
     await server.post(`/projects/${missingId}/suspend`).expect(404);
     await server.post(`/projects/${missingId}/activate`).expect(404);
 
-    await server.delete(`/users/${otherMember.id}`).expect(200);
+    await server.delete(`/users/${otherMember.id}`).expect(204, '');
     await server.delete(`/users/${otherMember.id}`).expect(400);
-    await server.post(`/users/${otherMember.id}/activate`).expect(201);
+    await server.post(`/users/${otherMember.id}/activate`).expect(204, '');
     expect(
       db
         .prepare('SELECT is_active, token_version FROM user WHERE id = ?')
         .all(otherMember.id),
     ).toEqual([{ is_active: 1, token_version: 1 }]);
 
-    await server.post(`/projects/${otherProject}/suspend`).expect(201);
+    await server.post(`/projects/${otherProject}/suspend`).expect(204, '');
     await server.post(`/projects/${otherProject}/suspend`).expect(400);
-    await server.post(`/projects/${otherProject}/activate`).expect(201);
+    await server.post(`/projects/${otherProject}/activate`).expect(204, '');
   });
 
   it('checks the member account in the database even after authentication', async () => {
     currentUser = suspendedUser;
     const server = request(app.getHttpServer());
 
-    await server
-      .get('/projects')
-      .expect(200, { success: true, entityList: [] });
+    await server.get('/projects').expect(200, { items: [], nextOffset: null });
     await server.get(`/projects/${memberProject}`).expect(404);
     await server.get(`/projects/${memberProject}/participants`).expect(404);
   });
@@ -754,11 +770,9 @@ describe('Project access (e2e)', () => {
       .get(`/users/${member.id.toUpperCase()}`)
       .expect(200);
 
-    expect(response.body).toHaveProperty(
-      'entity',
-      expect.objectContaining({ id: member.id, number: phone }),
-    );
-    expect(response.body).not.toHaveProperty('entity.password');
+    expect(response.body).toMatchObject({ id: member.id, number: phone });
+    expect(response.body).not.toHaveProperty('password');
+    expect(response.body).not.toHaveProperty('tokenVersion');
   });
 
   it('updates, validates and clears the profile birth date', async () => {
@@ -770,30 +784,27 @@ describe('Project access (e2e)', () => {
     await server
       .patch(url)
       .send({ ...profile, birthDate })
-      .expect(200);
+      .expect(204, '');
     await server
       .patch(url)
       .send({ ...profile, birthDate: '2001-02-29' })
       .expect(400);
     const updated = await server.get(url).expect(200);
-    expect(updated.body).toHaveProperty('entity.birthDate', birthDate);
+    expect(updated.body).toHaveProperty('birthDate', birthDate);
 
     await server
       .patch(url)
       .send({ ...profile, birthDate: null })
-      .expect(200);
+      .expect(204, '');
     const cleared = await server.get(url).expect(200);
-    expect(cleared.body).toHaveProperty('entity.birthDate', null);
+    expect(cleared.body).toHaveProperty('birthDate', null);
   });
 
   it('updates only the phone number and preserves the rest of the profile', async () => {
     const server = request(app.getHttpServer());
     const url = `/users/${member.id}`;
     const number = '+79991234568';
-    await server.patch(url).send({ number }).expect(200, {
-      success: true,
-      message: 'Entity successfully updated',
-    });
+    await server.patch(url).send({ number }).expect(204, '');
     await server.patch(url).send({ firstName: null }).expect(400);
     await server.patch(url).send({ lastName: '' }).expect(400);
     await server
@@ -804,12 +815,10 @@ describe('Project access (e2e)', () => {
 
     const profile = await server.get(url).expect(200);
     expect(profile.body).toMatchObject({
-      entity: {
-        firstName: 'Ada',
-        lastName: 'Lovelace',
-        number,
-        role: UserRole.user,
-      },
+      firstName: 'Ada',
+      lastName: 'Lovelace',
+      number,
+      role: UserRole.user,
     });
   });
 
@@ -885,11 +894,11 @@ describe('Project access (e2e)', () => {
     const server = request(app.getHttpServer());
 
     const profile = await server.get(`/users/${suspendedUser.id}`).expect(200);
-    expect(profile.body).toHaveProperty(
-      'entity',
-      expect.objectContaining({ id: suspendedUser.id, isActive: false }),
-    );
-    expect(profile.body).not.toHaveProperty('entity.password');
+    expect(profile.body).toMatchObject({
+      id: suspendedUser.id,
+      isActive: false,
+    });
+    expect(profile.body).not.toHaveProperty('password');
 
     const report = await server
       .get(`/users/${member.id}/tracked-time`)

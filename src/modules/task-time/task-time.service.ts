@@ -70,7 +70,7 @@ export class TaskTimeService {
       task: { id: task.id },
       author: { id: authorId },
     });
-    return createdId(result);
+    return createdId(result.identifiers[0]?.id);
   }
 
   async update(

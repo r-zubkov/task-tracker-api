@@ -1,19 +1,16 @@
-import {
-  ApiActionResponse,
-  ApiEntityResponse,
-  ApiListResponse,
-} from '../../shared/helpers/api-response.helper';
-import { HttpException } from '@nestjs/common';
 import type { User } from '../../modules/user/user.entity';
+import type { PageQueryDto } from '../../shared/dto/page-query.dto';
+import type { Page } from '../../shared/helpers/page.helper';
 
-export interface CrudInterface<CreateArgs extends unknown[], UpdateDto> {
-  getAll(user: User): Promise<ApiListResponse>;
-  get(user: User, uuid: string): Promise<ApiEntityResponse | HttpException>;
-  create(...args: CreateArgs): Promise<ApiActionResponse | HttpException>;
-  update(
-    entity: UpdateDto,
-    uuid: string,
-  ): Promise<ApiActionResponse | HttpException>;
-  delete(uuid: string): Promise<ApiActionResponse | HttpException>;
-  restore(uuid: string): Promise<ApiActionResponse | HttpException>;
+export interface CrudInterface<
+  Entity,
+  CreateArgs extends unknown[],
+  UpdateDto,
+> {
+  getAll(user: User, page: PageQueryDto): Promise<Page<Entity>>;
+  get(user: User, uuid: string): Promise<Entity>;
+  create(...args: CreateArgs): Promise<{ id: string }>;
+  update(entity: UpdateDto, uuid: string): Promise<void>;
+  delete(uuid: string): Promise<void>;
+  restore(uuid: string): Promise<void>;
 }

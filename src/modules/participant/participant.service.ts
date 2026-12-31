@@ -1,10 +1,7 @@
+import type { PageQueryDto } from '../../shared/dto/page-query.dto';
+import { Page, pageOptions, toPage } from '../../shared/helpers/page.helper';
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { ProjectParticipantsDto } from './dto/project-participants.dto';
-import {
-  ApiActionResponse,
-  ApiListResponse,
-  ApiResponseHelper,
-} from '../../shared/helpers/api-response.helper';
 import { Project } from '../project/project.entity';
 import { In, Repository } from 'typeorm';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -18,7 +15,11 @@ export class ParticipantService {
     private participantRepository: Repository<ProjectParticipant>,
   ) {}
 
-  async getAll(project: Project): Promise<ApiListResponse> {
+  async getAll(
+    project: Project,
+    page: PageQueryDto,
+  ): Promise<Page<Pick<User, 'id' | 'firstName' | 'lastName'>>> {
+    const { skip, take } = pageOptions(page);
     const result = await this.participantRepository
       .createQueryBuilder('projectParticipant')
       .select([
@@ -32,25 +33,26 @@ export class ParticipantService {
       })
       .andWhere('projectParticipant.is_active = :isActive', { isActive: true })
       .andWhere('user.is_active = :isActive', { isActive: true })
+      .orderBy('user.id', 'ASC')
+      .offset(skip)
+      .limit(take)
       .getRawMany<Pick<User, 'id' | 'firstName' | 'lastName'>>();
 
-    return ApiResponseHelper.list(result);
+    return toPage(result, page);
   }
 
   async addParticipants(
     { userIds }: ProjectParticipantsDto,
     project: Project,
-  ): Promise<ApiActionResponse> {
+  ): Promise<void> {
     await this.updateParticipants(userIds, project.id, true);
-    return ApiResponseHelper.successAction('Participants successfully added');
   }
 
   async deleteParticipants(
     { userIds }: ProjectParticipantsDto,
     project: Project,
-  ): Promise<ApiActionResponse> {
+  ): Promise<void> {
     await this.updateParticipants(userIds, project.id, false);
-    return ApiResponseHelper.successAction('Participants successfully deleted');
   }
 
   private async updateParticipants(

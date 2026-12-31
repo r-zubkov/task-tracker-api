@@ -1,4 +1,6 @@
-import { HttpException, Injectable } from '@nestjs/common';
+import type { PageQueryDto } from '../../shared/dto/page-query.dto';
+import { Page } from '../../shared/helpers/page.helper';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, SelectQueryBuilder } from 'typeorm';
 import { Project } from './project.entity';
@@ -6,11 +8,6 @@ import { User } from '../user/user.entity';
 import { userSummarySelect } from '../user/user-summary';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
-import {
-  ApiActionResponse,
-  ApiEntityResponse,
-  ApiListResponse,
-} from '../../shared/helpers/api-response.helper';
 import { CrudService } from '../../core/services/crud.service';
 import { CrudInterface } from '../../core/interfaces/crud.interface';
 
@@ -18,7 +15,11 @@ import { CrudInterface } from '../../core/interfaces/crud.interface';
 export class ProjectService
   extends CrudService<Project>
   implements
-    CrudInterface<[project: CreateProjectDto, author: User], UpdateProjectDto>
+    CrudInterface<
+      Project,
+      [project: CreateProjectDto, author: User],
+      UpdateProjectDto
+    >
 {
   protected entityAlias = 'project';
 
@@ -67,14 +68,11 @@ export class ProjectService
     return query;
   }
 
-  async getAll(user: User): Promise<ApiListResponse> {
-    return this.getEntityList(user);
+  async getAll(user: User, page: PageQueryDto): Promise<Page<Project>> {
+    return this.getEntityList(user, page);
   }
 
-  async get(
-    user: User,
-    uuid: string,
-  ): Promise<ApiEntityResponse | HttpException> {
+  async get(user: User, uuid: string): Promise<Project> {
     return this.getEntity(user, uuid);
   }
 
@@ -85,34 +83,24 @@ export class ProjectService
   async create(
     project: CreateProjectDto,
     author: User,
-  ): Promise<ApiActionResponse | HttpException> {
+  ): Promise<{ id: string }> {
     return this.createEntity({ ...project, owner: author });
   }
 
-  async update(
-    project: UpdateProjectDto,
-    projectUUID: string,
-  ): Promise<ApiActionResponse | HttpException> {
+  async update(project: UpdateProjectDto, projectUUID: string): Promise<void> {
     return this.updateEntity(project, projectUUID);
   }
 
-  async delete(uuid: string): Promise<ApiActionResponse | HttpException> {
+  async delete(uuid: string): Promise<void> {
     return this.updateStatus(
       uuid,
       { isActive: false },
       'Project',
-      'suspended',
       'suspending',
     );
   }
 
-  async restore(uuid: string): Promise<ApiActionResponse | HttpException> {
-    return this.updateStatus(
-      uuid,
-      { isActive: true },
-      'Project',
-      'activated',
-      'activating',
-    );
+  async restore(uuid: string): Promise<void> {
+    return this.updateStatus(uuid, { isActive: true }, 'Project', 'activating');
   }
 }

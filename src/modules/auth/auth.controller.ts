@@ -1,4 +1,10 @@
-import { Body, Controller, Post, ValidationPipe } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  HttpCode,
+  Post,
+  ValidationPipe,
+} from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { CreateUserDto } from '../user/dto/create-user.dto';
 import { LoginUserDto } from '../user/dto/login-user.dto';
@@ -15,6 +21,7 @@ export class AuthController {
   }
 
   @Post('sign-in')
+  @HttpCode(200)
   @Public()
   public async login(@Body(new ValidationPipe()) user: LoginUserDto) {
     return await this.authService.signIn(user);
