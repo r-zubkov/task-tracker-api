@@ -1,4 +1,9 @@
-import { ClassSerializerInterceptor, INestApplication } from '@nestjs/common';
+import {
+  ClassSerializerInterceptor,
+  INestApplication,
+  Logger,
+} from '@nestjs/common';
+import { QueryFailedError } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Reflector } from '@nestjs/core';
@@ -160,6 +165,75 @@ describe('AppModule (e2e)', () => {
       .post('/auth/sign-in')
       .send({ email: 'invalid', password: '123456' })
       .expect(400);
+  });
+
+  it('returns a conflict for a duplicate email without exposing the query', async () => {
+    const cause = Object.assign(new Error('Duplicate entry for email'), {
+      code: 'ER_DUP_ENTRY',
+    });
+    insertUser.mockRejectedValueOnce(
+      new QueryFailedError('INSERT INTO user', [newUser.email], cause),
+    );
+
+    await request(app.getHttpServer())
+      .post('/auth/sign-up')
+      .send(newUser)
+      .expect(409, {
+        statusCode: 409,
+        message: 'Duplicate entry',
+        error: 'Conflict',
+      });
+  });
+
+  it('logs the failure with the response request ID and hides database details', async () => {
+    const log = jest
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => {});
+    const cause = new Error('Connection failed at mysql://user:secret@db');
+    insertUser.mockRejectedValueOnce(
+      new QueryFailedError('INSERT INTO user', [newUser.password], cause),
+    );
+    try {
+      const response = await request(app.getHttpServer())
+        .post('/auth/sign-up')
+        .send(newUser)
+        .expect(500);
+      const requestId = response.get('X-Request-Id');
+      expect(requestId).toMatch(/^[a-f0-9-]{36}$/);
+      expect(response.body).toEqual({
+        statusCode: 500,
+        message: 'Internal server error',
+      });
+      expect(log).toHaveBeenCalledWith({ requestId, reason: cause.message });
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it('returns a conflict when an update violates a foreign key constraint', async () => {
+    const token = await signIn();
+    const users = app.get<{ update: () => Promise<unknown> }>(
+      getRepositoryToken(User),
+    );
+    const cause = Object.assign(new Error('Missing referenced row'), {
+      code: 'ER_NO_REFERENCED_ROW_2',
+    });
+    const update = jest
+      .spyOn(users, 'update')
+      .mockRejectedValueOnce(new QueryFailedError('UPDATE user', [], cause));
+    try {
+      await request(app.getHttpServer())
+        .patch(`/users/${admin.id}`)
+        .auth(token, { type: 'bearer' })
+        .send({ firstName: 'Ada' })
+        .expect(409, {
+          statusCode: 409,
+          message: 'Foreign key conflict',
+          error: 'Conflict',
+        });
+    } finally {
+      update.mockRestore();
+    }
   });
 
   it('passes a valid leap-day birth date unchanged to the repository', async () => {

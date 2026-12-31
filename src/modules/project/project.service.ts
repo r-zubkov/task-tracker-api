@@ -141,15 +141,10 @@ export class ProjectService
   }
 
   async delete(uuid: string): Promise<void> {
-    return this.updateStatus(
-      uuid,
-      { isActive: false },
-      'Project',
-      'suspending',
-    );
+    return this.updateStatus(uuid, { isActive: false }, 'Project');
   }
 
   async restore(uuid: string): Promise<void> {
-    return this.updateStatus(uuid, { isActive: true }, 'Project', 'activating');
+    return this.updateStatus(uuid, { isActive: true }, 'Project');
   }
 }

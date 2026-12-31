@@ -14,15 +14,8 @@ export class AuthService {
     private readonly configService: ConfigService,
   ) {}
 
-  async signUp(userDto: CreateUserDto): Promise<{ id: string }> {
-    try {
-      return await this.usersService.create(userDto);
-    } catch {
-      throw new HttpException(
-        'An error occurred while registering user',
-        HttpStatus.BAD_REQUEST,
-      );
-    }
+  signUp(userDto: CreateUserDto): Promise<{ id: string }> {
+    return this.usersService.create(userDto);
   }
 
   async signIn(loginUserDto: LoginUserDto) {

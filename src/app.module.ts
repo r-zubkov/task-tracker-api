@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { APP_FILTER } from '@nestjs/core';
+import { ApiExceptionFilter } from './core/filters/api-exception.filter';
 import { AuthModule } from './modules/auth/auth.module';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ProjectModule } from './modules/project/project.module';
@@ -13,6 +15,7 @@ import {
 import { ParticipantModule } from './modules/participant/participant.module';
 
 @Module({
+  providers: [{ provide: APP_FILTER, useClass: ApiExceptionFilter }],
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,

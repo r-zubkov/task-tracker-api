@@ -42,12 +42,7 @@ export abstract class CrudService<Entity extends ObjectLiteral> {
     entity: QueryDeepPartialEntity<Entity>,
     repository = this.repository,
   ): Promise<{ id: string }> {
-    const result = await repository.insert(entity).catch(() => {
-      throw new HttpException(
-        'An error occurred while creating entity',
-        HttpStatus.BAD_REQUEST,
-      );
-    });
+    const result = await repository.insert(entity);
     return createdId(result.identifiers[0]?.id);
   }
 
@@ -59,14 +54,7 @@ export abstract class CrudService<Entity extends ObjectLiteral> {
       throw new HttpException('No fields to update', HttpStatus.BAD_REQUEST);
     }
 
-    const result = await this.repository
-      .update(entityUUID, entity)
-      .catch(() => {
-        throw new HttpException(
-          'An error occurred while updating entity',
-          HttpStatus.BAD_REQUEST,
-        );
-      });
+    const result = await this.repository.update(entityUUID, entity);
     if (!result.affected) {
       throw new NotFoundException('Entity not found');
     }
@@ -76,7 +64,6 @@ export abstract class CrudService<Entity extends ObjectLiteral> {
     uuid: string,
     status: QueryDeepPartialEntity<Entity> & { isActive: boolean },
     entityName: string,
-    progressingText: string,
     repository = this.repository,
   ): Promise<void> {
     const result = await repository
@@ -84,13 +71,7 @@ export abstract class CrudService<Entity extends ObjectLiteral> {
       .update()
       .set(status)
       .where({ id: uuid, isActive: !status.isActive })
-      .execute()
-      .catch(() => {
-        throw new HttpException(
-          `An error occurred while ${progressingText} ${entityName.toLowerCase()}`,
-          HttpStatus.BAD_REQUEST,
-        );
-      });
+      .execute();
 
     if (!result.affected) {
       // The update matches no rows if the record is missing or already in the

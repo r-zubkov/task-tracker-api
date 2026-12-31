@@ -206,14 +206,13 @@ export class UserService extends CrudService<User> {
         userId,
         { isActive: false, tokenVersion: () => 'token_version + 1' },
         'User',
-        'blocking',
         users,
       );
     });
   }
 
   async restore(uuid: string): Promise<void> {
-    return this.updateStatus(uuid, { isActive: true }, 'User', 'activating');
+    return this.updateStatus(uuid, { isActive: true }, 'User');
   }
 
   async findByEmail({ email, password }: LoginUserDto): Promise<User> {

@@ -48,12 +48,19 @@ The last page has `nextOffset` set to `null`. If no records match or the offset 
 | `401` | Missing, invalid, or expired token, invalid credentials, or an inactive account. |
 | `403` | The caller lacks permission for the action, such as adding participants to a project they can read. |
 | `404` | The record is missing or outside the requested scope. An inaccessible project returns `404` on project reads and on nested routes, including writes. |
-| `409` | A request would block the last active administrator, block a project owner, revoke an owner's membership, violate a [status transition](#status-transitions), reassign a closed task, or conflict with a concurrent task update. |
+| `409` | A duplicate entry or foreign key conflict prevents a write. A request would block the last active administrator, block a project owner, revoke an owner's membership, violate a [status transition](#status-transitions), reassign a closed task, or conflict with a concurrent task update. |
+| `500` | An unexpected server error, including a database failure. The `X-Request-Id` response header identifies the corresponding server log entry. |
 
 Validation errors can contain an array of messages. Other errors may have a single string. For example, invalid credentials return `401` with this body.
 
 ```json
 { "statusCode": 401, "message": "Invalid password or email" }
+```
+
+For `500` responses, the API returns a generic message and logs the cause on the server.
+
+```json
+{ "statusCode": 500, "message": "Internal server error" }
 ```
 
 ## Authentication
@@ -64,6 +71,8 @@ Validation errors can contain an array of messages. Other errors may have a sing
 | `POST /auth/sign-in` | Send `email` and `password`. Invalid credentials or an inactive account return `401`. |
 
 Both routes require a valid email address of 5–32 characters and a password of 5–20 characters.
+
+If the email is already registered, `POST /auth/sign-up` returns `409` with `{"statusCode":409,"message":"Duplicate entry","error":"Conflict"}`.
 
 Example request for `POST /auth/sign-up`
 
