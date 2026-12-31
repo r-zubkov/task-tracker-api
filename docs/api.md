@@ -7,21 +7,40 @@
 - The local base URL is `http://localhost:3000`. Send JSON bodies with `Content-Type: application/json`. The server strips fields outside the request DTO.
 - For `PATCH`, send at least one editable field. Omitted fields keep their current values. An empty body or a body containing only unknown fields returns `400`.
 - All routes except registration and sign-in require `Authorization: Bearer <accessToken>`. Replace path parameters such as `:projectId` with UUIDs.
-- Project and participant routes start with `/projects`. Task, comment, and time entry routes start with `/project` (singular).
+- Project resources use `/projects`. Tasks, comments, and time entries are nested under their project.
 - **Project access** requires active membership in an active project for regular users. Administrators can access suspended projects and do not need membership. All participant, task, comment, and time entry routes check project access before the action-specific permissions listed below.
 
 ## Responses
 
-Successful `POST` requests return `201`. Successful `GET`, `PATCH`, `PUT`, and `DELETE` requests return `200`.
+Successful `POST` requests return `201`. Successful `GET` and `DELETE` requests return `200`. Updates return `200` for users and projects and `204` for tasks, comments, and time entries.
 
 | Route group | Response body |
 | --- | --- |
 | User profiles, project details, and lists of users, projects, or participants | `success: true` with `entity` for one record or `entityList` for a list. |
 | Authentication, user, project, and participant writes | `success: true` and `message`. For `PATCH`, the message is `Entity successfully updated`. Project creation also returns generated fields in `entity`. Sign-in adds `authToken`. |
-| Task, comment, and time entry reads, including the user time report | A single object for a detail request or an array for a list or report. |
-| Task, comment, and time entry writes | An insert result with `identifiers` or an update result with `affected`. Fetch the record to read its full state. |
+| User time report | An array of tasks with time entries. |
+| Task, comment, and time entry reads | A single object for a detail request or a [page](#pagination) for a list. |
+| Task, comment, and time entry creation | A JSON object with the new record's UUID in `id`. |
+| Task, comment, and time entry updates, including status changes | Empty response body. Use the detail route to read the updated record. |
 
 User objects nested in project, task, comment, time entry, and time report responses contain only `id`, `firstName`, and `lastName`. Use the user profile endpoint for additional profile fields when you have permission to read them.
+
+### Pagination
+
+Task, comment, and time entry lists use the same query parameters. The server applies the task assignee filter before paging and orders records by ascending `id`.
+
+| Parameter | Default | Accepted values |
+| --- | --- | --- |
+| `offset` | 0 | Number of matching records to skip, from 0 to 9007199254740991 |
+| `limit` | 50 | Number of records to return, from 1 to 100 |
+
+Send each parameter at most once as a decimal integer. Empty, repeated, fractional, or out-of-range values return `400`. To fetch the next page, keep the same filters and limit and use `nextOffset` as the new offset. For example, after `?offset=0&limit=20`, a response with `nextOffset` equal to 20 leads to `?offset=20&limit=20`.
+
+The last page has `nextOffset` set to `null`. If no records match or the offset is past the end, the response is `200` with this body.
+
+```json
+{ "items": [], "nextOffset": null }
+```
 
 ### Errors
 
@@ -78,8 +97,8 @@ The API checks the current account status, role, and token version on each reque
 | --- | --- | --- |
 | `GET /users` | Administrator | List users in `entityList`. |
 | `GET /users/:uuid` | Account owner or administrator | Read a profile in `entity`. |
-| `GET /users/:userUuid/tracked-time` | Account owner or administrator | Return all time entries authored by the requested user. See [Personal time report](#personal-time-report). No entries return `[]`. |
-| `PATCH /users/:userUUID` | Account owner or administrator | Update one or more [profile fields](#profile-fields). |
+| `GET /users/:uuid/tracked-time` | Account owner or administrator | Return all time entries authored by the requested user. See [Personal time report](#personal-time-report). No entries return `[]`. |
+| `PATCH /users/:uuid` | Account owner or administrator | Update one or more [profile fields](#profile-fields). |
 | `POST /users/:uuid/promote` | Administrator | Grant the `admin` role to an active account. Send the user's UUID in the path with an empty body. |
 | `DELETE /users/:uuid` | Administrator | Block the account and revoke its access tokens. |
 | `POST /users/:uuid/activate` | Administrator | Reactivate the account so the user can sign in again. |
@@ -93,7 +112,7 @@ Regular users receive `404` when reading another user's profile or time report, 
 
 An administrator can block their own account if another administrator is active. The server keeps at least one administrator active even when block requests run concurrently. An attempt to block the last active administrator returns `409` with `{"statusCode":409,"message":"Cannot block the last active administrator","error":"Conflict"}`. The account and its tokens remain valid.
 
-Blocking takes effect immediately and preserves task assignments. The project owner or an administrator can use `GET /project/:projectId/task?assignee=<userId>` to find the blocked user's tasks and reassign open tasks with `PUT /project/:projectId/task/:uuid`. The filter works even when the user has disappeared from the participant list.
+Blocking takes effect immediately and preserves task assignments. The project owner or an administrator can use `GET /projects/:projectId/tasks?assignee=<userId>` to find the blocked user's tasks and reassign open tasks with `PUT /projects/:projectId/tasks/:taskId`. The filter works even when the user has disappeared from the participant list.
 
 ### Personal time report
 
@@ -176,17 +195,17 @@ For example, `GET /projects/:projectId/participants` could return the following 
 
 | Method and path | Access | Request and result |
 | --- | --- | --- |
-| `GET /project/:projectId/task` | Project access | List tasks as a JSON array. The optional `assignee` query parameter filters by a single user UUID within the requested project. |
-| `GET /project/:projectId/task/:uuid` | Project access | Read a task with `taskComments` and `taskTrackedTime`. |
-| `POST /project/:projectId/task` | Project owner or administrator | Create a task using the task fields below. |
-| `PUT /project/:projectId/task/:uuid` | Task author, project owner, or administrator | Update a task using the task fields below. |
-| `POST /project/:projectId/task/:uuid/update-status` | Project owner, administrator, or assigned user | Send `newStatus`. The assigned user cannot set `returned` unless they also have project owner or administrator access. |
+| `GET /projects/:projectId/tasks` | Project access | List tasks as a [page](#pagination). The optional `assignee` query parameter filters by a single user UUID within the requested project. |
+| `GET /projects/:projectId/tasks/:taskId` | Project access | Read a task with `taskComments` and `taskTrackedTime`. |
+| `POST /projects/:projectId/tasks` | Project owner or administrator | Create a task using the task fields below. |
+| `PUT /projects/:projectId/tasks/:taskId` | Task author, project owner, or administrator | Update a task using the task fields below. |
+| `PATCH /projects/:projectId/tasks/:taskId/status` | Project owner, administrator, or assigned user | Send `newStatus`. The assigned user cannot set `returned` unless they also have project owner or administrator access. |
 
-Omit `assignee` to list all tasks in the project. A valid UUID with no matching tasks returns `200` and `[]`. An empty, repeated, or invalid `assignee` returns `400` for an accessible project.
+Omit `assignee` to include all tasks in the project. A valid UUID with no matching tasks returns an empty page. An empty, repeated, or invalid `assignee` returns `400` for an accessible project.
 
 ### Task fields
 
-The same fields are required for `POST` and `PUT`. New tasks start in `new`. Use the separate `update-status` route to change the status.
+The same fields are required for `POST` and `PUT`. New tasks start in `new`. Use the separate `status` route to change the status.
 
 | Field | Required | Value |
 | --- | --- | --- |
@@ -197,7 +216,7 @@ The same fields are required for `POST` and `PUT`. New tasks start in `new`. Use
 | `description` | No | 1–5000 characters |
 | `timeStart`, `timeEnd` | No | UTC timestamps in `YYYY-MM-DDTHH:mm:ss[.SSS]Z` format or `null` |
 
-For example, to create a task, send this body to `POST /project/:projectId/task` with an `assignee` from the project's participant list.
+For example, to create a task, send this body to `POST /projects/:projectId/tasks` with an `assignee` from the project's participant list.
 
 ```json
 {
@@ -210,6 +229,14 @@ For example, to create a task, send this body to `POST /project/:projectId/task`
 }
 ```
 
+The server returns `201` with the task ID.
+
+```json
+{ "id": "e83f735b-0053-401f-9f8d-838c88ebaeae" }
+```
+
+Use that ID in `GET /projects/:projectId/tasks/:taskId` to read the task. To edit it, send the required task fields with `PUT /projects/:projectId/tasks/:taskId`. A successful edit returns `204` with an empty body.
+
 On update, omit a timestamp to keep it or send `null` to clear it. When both bounds are set, `timeEnd` must be on or after `timeStart`. Changing only one bound checks it against the saved value of the other. An invalid range returns `400`. If a concurrent edit makes the range invalid during the write, the server returns `409`.
 
 On `PUT`, send the current assignee UUID to edit other fields even if the account is blocked or the membership has ended. Changing the assignee on a `completed` or `rejected` task returns `409` with the message `Cannot reassign a closed task`. A task in `returned` can be reassigned. If the assignment changes during the edit or the task closes during reassignment, the server returns `409`.
@@ -218,7 +245,7 @@ The API stores `estimatedTime` and `timeSpent` as integers without conversion. I
 
 ### Status transitions
 
-Send a body such as `{"newStatus":"in_work"}` to `POST /project/:projectId/task/:uuid/update-status`.
+Send a body such as `{"newStatus":"in_work"}` to `PATCH /projects/:projectId/tasks/:taskId/status`.
 
 | Current status | Allowed next statuses |
 | --- | --- |
@@ -237,7 +264,7 @@ The task fields `startedAt` and `executedAt` track the current work cycle. Both 
 
 For older records, task responses and time reports show `executedAt` only for `completed` tasks and both dates as `null` for `returned` tasks.
 
-A successful transition returns `201` with an update result. If the caller has permission but the table disallows the transition, the API returns `409` and leaves the task unchanged. For example, requesting `completed` while the task is in `new` returns the following response.
+A successful transition returns `204` with an empty body. If the caller has permission but the table disallows the transition, the API returns `409` and leaves the task unchanged. For example, requesting `completed` while the task is in `new` returns the following response.
 
 ```json
 {
@@ -253,10 +280,10 @@ An unknown `newStatus` returns `400`. Insufficient permission returns `403`. If 
 
 | Method and path | Access | Request and result |
 | --- | --- | --- |
-| `GET /project/:projectId/task/:taskId/task-comment` | Project access | List comments as a JSON array. |
-| `GET /project/:projectId/task/:taskId/task-comment/:uuid` | Project access | Read one comment. |
-| `POST /project/:projectId/task/:taskId/task-comment` | Project access | Add a comment with `text`. |
-| `PUT /project/:projectId/task/:taskId/task-comment/:uuid` | Comment author or administrator | Edit a comment with `text` and `changeReason`. |
+| `GET /projects/:projectId/tasks/:taskId/comments` | Project access | List comments as a [page](#pagination). |
+| `GET /projects/:projectId/tasks/:taskId/comments/:commentId` | Project access | Read one comment. |
+| `POST /projects/:projectId/tasks/:taskId/comments` | Project access | Add a comment with `text`. |
+| `PUT /projects/:projectId/tasks/:taskId/comments/:commentId` | Comment author or administrator | Edit a comment with `text` and `changeReason`. |
 
 `text` must contain 1–1000 characters. Edits also require a `changeReason` of 1–150 characters.
 
@@ -268,10 +295,10 @@ An unknown `newStatus` returns `400`. Insufficient permission returns `403`. If 
 
 | Method and path | Access | Request and result |
 | --- | --- | --- |
-| `GET /project/:projectId/task/:taskId/task-time` | Project access | List time entries as a JSON array. |
-| `GET /project/:projectId/task/:taskId/task-time/:uuid` | Project access | Read one time entry. |
-| `POST /project/:projectId/task/:taskId/task-time` | Project access | Add an entry with a positive integer `timeSpent` and optional `date`. The server uses the current time if `date` is missing or `null`. |
-| `PUT /project/:projectId/task/:taskId/task-time/:uuid` | Time entry author | Edit an entry with `timeSpent`, `changeReason`, and optional `date`. The existing date is retained if `date` is missing or `null`. |
+| `GET /projects/:projectId/tasks/:taskId/time-entries` | Project access | List time entries as a [page](#pagination). |
+| `GET /projects/:projectId/tasks/:taskId/time-entries/:timeEntryId` | Project access | Read one time entry. |
+| `POST /projects/:projectId/tasks/:taskId/time-entries` | Project access | Add an entry with a positive integer `timeSpent` and optional `date`. The server uses the current time if `date` is missing or `null`. |
+| `PUT /projects/:projectId/tasks/:taskId/time-entries/:timeEntryId` | Time entry author | Edit an entry with `timeSpent`, `changeReason`, and optional `date`. The existing date is retained if `date` is missing or `null`. |
 
 `timeSpent` must be an integer from 1 to 4294967295. Use the same unit as [`estimatedTime`](#task-fields). Send `date` as `YYYY-MM-DD`. Edits require a `changeReason` of 1–150 characters. Only the author can edit an entry, even when the caller is an administrator.
 
@@ -281,7 +308,7 @@ An unknown `newStatus` returns `400`. Insufficient permission returns `403`. If 
 
 ### Empty lists and missing records
 
-Both comment and time entry routes check that the task belongs to the project and that each requested record belongs to the task. A missing or mismatched record returns `404`. An existing task with no comments or time entries returns `200` and `[]` for the corresponding list.
+Both comment and time entry routes check that the task belongs to the project and that each requested record belongs to the task. A missing or mismatched record returns `404`. An existing task with no comments or time entries returns an [empty page](#pagination) for the corresponding list.
 
 ## First requests
 

@@ -311,7 +311,7 @@ describe('Project access (e2e)', () => {
 
   it('shows only current cycle dates for tasks returned before the fix', async () => {
     const server = request(app.getHttpServer());
-    const tasksUrl = `/project/${memberProject}/task`;
+    const tasksUrl = `/projects/${memberProject}/tasks`;
     const setStatus = db.prepare('UPDATE task SET status = ? WHERE id = ?');
     db.exec('BEGIN');
     try {
@@ -325,9 +325,10 @@ describe('Project access (e2e)', () => {
 
       setStatus.run('returned', visibleTask);
       const list = await server.get(tasksUrl).expect(200);
-      expect(list.body).toMatchObject([
-        { id: visibleTask, startedAt: null, executedAt: null },
-      ]);
+      expect(list.body).toMatchObject({
+        items: [{ id: visibleTask, startedAt: null, executedAt: null }],
+        nextOffset: null,
+      });
       const report = await server
         .get(`/users/${member.id}/tracked-time`)
         .expect(200);
@@ -354,6 +355,27 @@ describe('Project access (e2e)', () => {
     }
   });
 
+  it('pages time entries in stable ID order within the requested task', async () => {
+    const url = `/projects/${memberProject}/tasks/${visibleTask}/time-entries`;
+    const server = request(app.getHttpServer());
+    const first = await server.get(url).query({ limit: 2 }).expect(200);
+    const last = await server
+      .get(url)
+      .query({ limit: 2, offset: 2 })
+      .expect(200);
+    const expected = db
+      .prepare('SELECT id FROM task_time WHERE taskId = ? ORDER BY id')
+      .all(visibleTask);
+    expect(first.body).toMatchObject({
+      items: expected.slice(0, 2),
+      nextOffset: 2,
+    });
+    expect(last.body).toMatchObject({
+      items: expected.slice(2),
+      nextOffset: null,
+    });
+  });
+
   it('returns only public user fields in project and task responses', async () => {
     const server = request(app.getHttpServer());
     const summary = (user: User) => ({
@@ -366,11 +388,11 @@ describe('Project access (e2e)', () => {
     const project = await server.get(`/projects/${memberProject}`).expect(200);
     expect(project.body).toHaveProperty('entity.owner', summary(admin));
 
-    const tasksUrl = `/project/${memberProject}/task`;
+    const tasksUrl = `/projects/${memberProject}/tasks`;
     const taskUrl = `${tasksUrl}/${visibleTask}`;
     const tasks = await server.get(tasksUrl).expect(200);
-    expect(tasks.body).toHaveProperty('0.assignee', summary(otherMember));
-    expect(tasks.body).toHaveProperty('0.author', summary(admin));
+    expect(tasks.body).toHaveProperty('items.0.assignee', summary(otherMember));
+    expect(tasks.body).toHaveProperty('items.0.author', summary(admin));
     const task = await server.get(taskUrl).expect(200);
     expect(task.body).toHaveProperty('assignee', summary(otherMember));
     expect(task.body).toHaveProperty('author', summary(admin));
@@ -386,15 +408,16 @@ describe('Project access (e2e)', () => {
     );
 
     for (const [resource, id, author] of [
-      ['task-comment', visibleComment, otherMember],
-      ['task-time', visibleTime, member],
+      ['comments', visibleComment, otherMember],
+      ['time-entries', visibleTime, member],
     ] as const) {
       const record = await server
         .get(`${taskUrl}/${resource}/${id}`)
         .expect(200);
       expect(record.body).toHaveProperty('author', summary(author));
       const records = await server.get(`${taskUrl}/${resource}`).expect(200);
-      expect(records.body).toEqual(
+      expect(records.body).toHaveProperty(
+        'items',
         expect.arrayContaining([
           expect.objectContaining({ id, author: summary(author) }),
         ]),
@@ -492,7 +515,7 @@ describe('Project access (e2e)', () => {
   it('keeps task assignments editable after blocking and removing the assignee', async () => {
     currentUser = admin;
     const server = request(app.getHttpServer());
-    const tasksUrl = `/project/${otherProject}/task`;
+    const tasksUrl = `/projects/${otherProject}/tasks`;
     const participantsUrl = `/projects/${otherProject}/participants`;
     const membership = { userIds: [assignee.id] };
     const openId = randomUUID();
@@ -535,7 +558,7 @@ describe('Project access (e2e)', () => {
     await server
       .put(`${tasksUrl}/${openId}`)
       .send({ ...changes, description: 'Blocked' })
-      .expect(200);
+      .expect(204);
     const blockedTask = await server.get(`${tasksUrl}/${openId}`).expect(200);
     expect(blockedTask.body).toMatchObject({
       assignee: { id: assignee.id },
@@ -563,14 +586,14 @@ describe('Project access (e2e)', () => {
       participantsUrl,
       tasksUrl,
       taskUrl,
-      `${taskUrl}/task-comment`,
-      `${taskUrl}/task-time`,
+      `${taskUrl}/comments`,
+      `${taskUrl}/time-entries`,
     ]) {
       await server.get(url).expect(404, denied);
     }
     await server.put(taskUrl).send(changes).expect(404, denied);
     await server
-      .post(`${taskUrl}/update-status`)
+      .patch(`${taskUrl}/status`)
       .send({ newStatus: 'completed' })
       .expect(404, denied);
     currentUser = otherMember;
@@ -583,12 +606,13 @@ describe('Project access (e2e)', () => {
     await server
       .put(`${tasksUrl}/${openId}`)
       .send({ ...changes, description: 'Removed' })
-      .expect(200);
+      .expect(204);
     const tasks = await server
       .get(tasksUrl)
       .query({ assignee: assignee.id })
       .expect(200);
-    expect(tasks.body).toEqual(
+    expect(tasks.body).toHaveProperty(
+      'items',
       expect.arrayContaining([
         expect.objectContaining({
           id: openId,
@@ -605,7 +629,7 @@ describe('Project access (e2e)', () => {
     await server
       .put(`${tasksUrl}/${openId}`)
       .send({ ...changes, assignee: admin.id })
-      .expect(200);
+      .expect(204);
     const reassigned = await server.get(`${tasksUrl}/${openId}`).expect(200);
     expect(reassigned.body).toHaveProperty('assignee.id', admin.id);
   });

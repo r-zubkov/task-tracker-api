@@ -11,14 +11,12 @@ import {
   FindOneOptions,
   FindOptionsWhere,
   In,
-  InsertResult,
   IsNull,
   LessThanOrEqual,
   MoreThanOrEqual,
   Not,
   Or,
   Repository,
-  UpdateResult,
 } from 'typeorm';
 import { closedTaskStatuses, Task, TaskStatusType } from './task.entity';
 import { CreateTaskDto } from './dto/create-task.dto';
@@ -29,6 +27,9 @@ import { isScheduleValid } from './task-schedule.helper';
 import { ProjectParticipant } from '../participant/project-participant.entity';
 import { Project } from '../project/project.entity';
 import { User } from '../user/user.entity';
+import type { PageQueryDto } from '../../shared/dto/page-query.dto';
+import { createdId } from '../../shared/helpers/created-id.helper';
+import { Page, pageOptions, toPage } from '../../shared/helpers/page.helper';
 import { userSummarySelect } from '../user/user-summary';
 
 const inactiveAssigneeMessage =
@@ -129,23 +130,29 @@ export class TaskService {
     );
   }
 
-  async getAll(projectId: string, assigneeId?: string): Promise<Task[]> {
+  async getAll(
+    projectId: string,
+    page: PageQueryDto,
+    assigneeId?: string,
+  ): Promise<Page<Task>> {
     const where: FindOptionsWhere<Task> = { project: { id: projectId } };
     if (assigneeId !== undefined) {
       where.assignee = { id: assigneeId.toLowerCase() };
     }
-    return this.taskRepository.find({
+    const rows = await this.taskRepository.find({
+      ...pageOptions(page),
       where,
       relations: ['project', 'assignee', 'author'],
       select: { assignee: userSummarySelect, author: userSummarySelect },
     });
+    return toPage(rows, page);
   }
 
   async create(
     task: CreateTaskDto,
     project: Project,
     user: User,
-  ): Promise<InsertResult> {
+  ): Promise<{ id: string }> {
     if (!this.canManageTasks(project, user)) {
       throw new ForbiddenException('Cannot create tasks in this project');
     }
@@ -164,7 +171,7 @@ export class TaskService {
         throw new BadRequestException(inactiveAssigneeMessage);
       }
 
-      return manager.insert(Task, {
+      const result = await manager.insert(Task, {
         ...fields,
         timeStart: start,
         timeEnd: end,
@@ -172,6 +179,7 @@ export class TaskService {
         author: { id: user.id },
         assignee: { id: assigneeId },
       });
+      return createdId(result);
     });
   }
 
@@ -180,7 +188,7 @@ export class TaskService {
     project: Project,
     user: User,
     uuid: string,
-  ): Promise<UpdateResult> {
+  ): Promise<void> {
     const task = await this.getProjectTask(project.id, uuid, [
       'author',
       'assignee',
@@ -256,7 +264,6 @@ export class TaskService {
         }
         throw new ConflictException('Task schedule has changed');
       }
-      return result;
     });
   }
 
@@ -265,7 +272,7 @@ export class TaskService {
     project: Project,
     user: User,
     uuid: string,
-  ): Promise<UpdateResult> {
+  ): Promise<void> {
     const canManage = this.canManageTasks(project, user);
     const task = await this.getProjectTask(project.id, uuid, ['assignee']);
     const canChangeAsAssignee =
@@ -310,6 +317,5 @@ export class TaskService {
       await this.getProjectTask(project.id, uuid);
       throw new ConflictException('Task status or assignment has changed');
     }
-    return result;
   }
 }

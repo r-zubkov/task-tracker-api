@@ -2,9 +2,11 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Param,
   ParseUUIDPipe,
   Post,
+  Patch,
   Put,
   Query,
   Req,
@@ -17,8 +19,9 @@ import { UpdateTaskDto } from './dto/update-task.dto';
 import { UpdateTaskStatusDto } from './dto/update-task-status.dto';
 import { ProjectAccessGuard } from '../../core/guards/project-access.guard';
 import type { ProjectRequest } from '../../core/interfaces/request.interface';
+import { PageQueryDto } from '../../shared/dto/page-query.dto';
 
-@Controller('project/:projectId/task')
+@Controller('projects/:projectId/tasks')
 @UseGuards(ProjectAccessGuard)
 export class TaskController {
   constructor(private readonly taskService: TaskService) {}
@@ -26,17 +29,20 @@ export class TaskController {
   @Get()
   getAll(
     @Req() { project }: ProjectRequest,
-    @Query('assignee', new ParseUUIDPipe({ optional: true })) assignee?: string,
+    @Query('assignee', new ParseUUIDPipe({ optional: true }))
+    assignee: string | undefined,
+    @Query(new ValidationPipe({ transform: true, whitelist: true }))
+    page: PageQueryDto,
   ) {
-    return this.taskService.getAll(project.id, assignee);
+    return this.taskService.getAll(project.id, page, assignee);
   }
 
-  @Get(':uuid')
+  @Get(':taskId')
   get(
     @Req() { project }: ProjectRequest,
-    @Param('uuid', ParseUUIDPipe) uuid: string,
+    @Param('taskId', ParseUUIDPipe) taskId: string,
   ) {
-    return this.taskService.get(project.id, uuid);
+    return this.taskService.get(project.id, taskId);
   }
 
   @Post()
@@ -47,21 +53,23 @@ export class TaskController {
     return this.taskService.create(task, project, user);
   }
 
-  @Put(':uuid')
+  @Put(':taskId')
+  @HttpCode(204)
   update(
     @Req() { project, user }: ProjectRequest,
     @Body(new ValidationPipe({ whitelist: true })) task: UpdateTaskDto,
-    @Param('uuid', ParseUUIDPipe) uuid: string,
+    @Param('taskId', ParseUUIDPipe) taskId: string,
   ) {
-    return this.taskService.update(task, project, user, uuid);
+    return this.taskService.update(task, project, user, taskId);
   }
 
-  @Post(':uuid/update-status')
+  @Patch(':taskId/status')
+  @HttpCode(204)
   updateStatus(
     @Req() { project, user }: ProjectRequest,
-    @Body(new ValidationPipe()) status: UpdateTaskStatusDto,
-    @Param('uuid', ParseUUIDPipe) uuid: string,
+    @Body(new ValidationPipe({ whitelist: true })) status: UpdateTaskStatusDto,
+    @Param('taskId', ParseUUIDPipe) taskId: string,
   ) {
-    return this.taskService.updateStatus(status, project, user, uuid);
+    return this.taskService.updateStatus(status, project, user, taskId);
   }
 }

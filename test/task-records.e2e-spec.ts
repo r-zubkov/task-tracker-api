@@ -22,7 +22,7 @@ import { User, UserRole } from '../src/modules/user/user.entity';
 
 describe.each([
   {
-    route: 'task-comment',
+    route: 'comments',
     entity: TaskComment,
     controller: TaskCommentController,
     service: TaskCommentService,
@@ -31,7 +31,7 @@ describe.each([
     adminCanEdit: true,
   },
   {
-    route: 'task-time',
+    route: 'time-entries',
     entity: TaskTime,
     controller: TaskTimeController,
     service: TaskTimeService,
@@ -65,7 +65,7 @@ describe.each([
     const task = Object.assign(new Task(), { id: randomUUID(), project });
     const record = { id: randomUUID(), task, author };
     const taskScope = { id: task.id, project: { id: project.id } };
-    const listUrl = `/project/${project.id}/task/${task.id}/${route}`;
+    const listUrl = `/projects/${project.id}/tasks/${task.id}/${route}`;
     const recordUrl = `${listUrl}/${record.id}`;
 
     const tasks = { findOne: jest.fn() };
@@ -130,16 +130,51 @@ describe.each([
       await app?.close();
     });
 
+    it('paginates records and handles an empty page', async () => {
+      const server = request(app.getHttpServer());
+      const url = `${listUrl}?offset=2&limit=1`;
+      records.find.mockResolvedValueOnce([
+        record,
+        { ...record, id: randomUUID() },
+      ]);
+      const list = await server.get(url).expect(200);
+      expect(list.body).toMatchObject({
+        items: [{ id: record.id }],
+        nextOffset: 3,
+      });
+      expect(records.find).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { task: taskScope },
+          skip: 2,
+          take: 2,
+          order: { id: 'ASC' },
+        }),
+      );
+      records.find.mockResolvedValueOnce([]);
+      await server.get(url).expect(200, { items: [], nextOffset: null });
+      await server.get(`${listUrl}?limit=0`).expect(400);
+      expect(records.find).toHaveBeenCalledTimes(2);
+    });
+
     it('scopes list and detail queries to the project and task', async () => {
       const server = request(app.getHttpServer());
-      await server.get(listUrl).expect(200);
+      const list = await server.get(listUrl).expect(200);
+      expect(list.body).toMatchObject({
+        items: [{ id: record.id }],
+        nextOffset: null,
+      });
       await server.get(recordUrl).expect(200);
 
       expect(tasks.findOne).toHaveBeenCalledWith(
         expect.objectContaining({ where: taskScope }),
       );
       expect(records.find).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { task: taskScope } }),
+        expect.objectContaining({
+          where: { task: taskScope },
+          skip: 0,
+          take: 51,
+          order: { id: 'ASC' },
+        }),
       );
       expect(records.findOne).toHaveBeenCalledWith(
         expect.objectContaining({ where: { id: record.id, task: taskScope } }),
@@ -217,7 +252,7 @@ describe.each([
       await request(app.getHttpServer())
         .post(listUrl)
         .send({ ...create, task: randomUUID(), author: owner.id })
-        .expect(201);
+        .expect(201, { id: record.id });
 
       expect(records.insert).toHaveBeenCalledWith({
         ...create,
@@ -238,11 +273,12 @@ describe.each([
     });
 
     it('updates only the allowed fields of a record owned by the requester', async () => {
-      await request(app.getHttpServer())
+      const edited = await request(app.getHttpServer())
         .put(recordUrl)
         .send({ ...changes, task: randomUUID(), author: owner.id })
-        .expect(200);
+        .expect(204);
 
+      expect(edited.text).toBe('');
       expect(records.findOne).toHaveBeenCalledTimes(1);
       expect(records.update).toHaveBeenCalledWith(
         { id: record.id, task: { id: task.id }, author: { id: author.id } },
@@ -253,7 +289,7 @@ describe.each([
       );
     });
 
-    if (route === 'task-time') {
+    if (route === 'time-entries') {
       it.each([
         '',
         '2026-02-30',
@@ -285,7 +321,7 @@ describe.each([
         await server
           .put(recordUrl)
           .send({ timeSpent: 45, changeReason: 'Corrected duration' })
-          .expect(200);
+          .expect(204);
         expect(records.update).toHaveBeenCalledWith(
           expect.anything(),
           expect.objectContaining({ date: undefined }),
@@ -298,7 +334,7 @@ describe.each([
       await request(app.getHttpServer())
         .put(recordUrl)
         .send({ ...changes, author: admin.id })
-        .expect(adminCanEdit ? 200 : 403);
+        .expect(adminCanEdit ? 204 : 403);
 
       if (adminCanEdit) {
         expect(records.update).toHaveBeenCalledWith(

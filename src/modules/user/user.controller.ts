@@ -34,19 +34,19 @@ export class UserController {
     return this.userService.get(request.user, uuid);
   }
 
-  @Get(':userUuid/tracked-time')
+  @Get(':uuid/tracked-time')
   getTrackedTime(
     @Req() request: AuthenticatedRequest,
-    @Param('userUuid', ParseUUIDPipe) uuid: string,
+    @Param('uuid', ParseUUIDPipe) uuid: string,
   ) {
     return this.userService.getTrackedTime(request.user, uuid);
   }
 
-  @Patch(':userUUID')
+  @Patch(':uuid')
   update(
     @Req() { user: actor }: AuthenticatedRequest,
     @Body(new ValidationPipe()) user: UpdateUserDto,
-    @Param('userUUID', ParseUUIDPipe) uuid: string,
+    @Param('uuid', ParseUUIDPipe) uuid: string,
   ) {
     return this.userService.update(actor, user, uuid);
   }

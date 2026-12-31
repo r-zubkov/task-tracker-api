@@ -175,7 +175,17 @@ describe('AppModule (e2e)', () => {
   it('requires authentication for projects and tasks without route-level JWT guards', async () => {
     const server = request(app.getHttpServer());
     await server.get('/projects').expect(401);
-    await server.get(`/project/${admin.id}/task`).expect(401);
+    await server.get(`/projects/${admin.id}/tasks`).expect(401);
+  });
+
+  it('returns 404 for removed task routes', async () => {
+    const server = request(app.getHttpServer());
+    const tasks = `/project/${admin.id}/task`;
+    const task = `${tasks}/${admin.id}`;
+    await server.get(tasks).expect(404);
+    await server.get(`${task}/task-comment`).expect(404);
+    await server.get(`${task}/task-time`).expect(404);
+    await server.post(`${task}/update-status`).expect(404);
   });
 
   it('requires authentication for a user profile and time report', async () => {
@@ -189,11 +199,11 @@ describe('AppModule (e2e)', () => {
   it('requires authentication for comments and time entries', async () => {
     const projectId = '5fa10166-e8c5-41a9-9565-061dcd715b7e';
     const taskId = 'eb8fe342-83b1-4572-8433-c5f98c3f985a';
-    const taskUrl = `/project/${projectId}/task/${taskId}`;
+    const taskUrl = `/projects/${projectId}/tasks/${taskId}`;
     const server = request(app.getHttpServer());
 
-    await server.get(`${taskUrl}/task-comment`).expect(401);
-    await server.get(`${taskUrl}/task-time`).expect(401);
+    await server.get(`${taskUrl}/comments`).expect(401);
+    await server.get(`${taskUrl}/time-entries`).expect(401);
   });
 
   it.each([

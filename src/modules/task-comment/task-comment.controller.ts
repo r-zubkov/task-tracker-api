@@ -2,10 +2,12 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Param,
   ParseUUIDPipe,
   Post,
   Put,
+  Query,
   Req,
   UseGuards,
   ValidationPipe,
@@ -15,27 +17,30 @@ import { CreateTaskCommentDto } from './dto/create-task-comment.dto';
 import { UpdateTaskCommentDto } from './dto/update-task-comment.dto';
 import { ProjectAccessGuard } from '../../core/guards/project-access.guard';
 import type { ProjectRequest } from '../../core/interfaces/request.interface';
+import { PageQueryDto } from '../../shared/dto/page-query.dto';
 
-@Controller('project/:projectId/task/:taskId/task-comment')
+@Controller('projects/:projectId/tasks/:taskId/comments')
 @UseGuards(ProjectAccessGuard)
 export class TaskCommentController {
   constructor(private readonly taskCommentService: TaskCommentService) {}
 
-  @Get(':uuid')
+  @Get(':commentId')
   get(
     @Req() { project }: ProjectRequest,
     @Param('taskId', ParseUUIDPipe) taskId: string,
-    @Param('uuid', ParseUUIDPipe) uuid: string,
+    @Param('commentId', ParseUUIDPipe) commentId: string,
   ) {
-    return this.taskCommentService.get(project.id, taskId, uuid);
+    return this.taskCommentService.get(project.id, taskId, commentId);
   }
 
   @Get()
   getAll(
     @Req() { project }: ProjectRequest,
     @Param('taskId', ParseUUIDPipe) taskId: string,
+    @Query(new ValidationPipe({ transform: true, whitelist: true }))
+    page: PageQueryDto,
   ) {
-    return this.taskCommentService.getAll(project.id, taskId);
+    return this.taskCommentService.getAll(project.id, taskId, page);
   }
 
   @Post()
@@ -53,18 +58,19 @@ export class TaskCommentController {
     );
   }
 
-  @Put(':uuid')
+  @Put(':commentId')
+  @HttpCode(204)
   update(
     @Req() { project, user }: ProjectRequest,
     @Param('taskId', ParseUUIDPipe) taskId: string,
-    @Param('uuid', ParseUUIDPipe) uuid: string,
+    @Param('commentId', ParseUUIDPipe) commentId: string,
     @Body(new ValidationPipe({ whitelist: true }))
     taskComment: UpdateTaskCommentDto,
   ) {
     return this.taskCommentService.update(
       project.id,
       taskId,
-      uuid,
+      commentId,
       user,
       taskComment,
     );

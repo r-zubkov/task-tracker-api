@@ -82,13 +82,13 @@ describe('Project task routes (e2e)', () => {
     estimatedTime: 60,
     assignee: assignee.id,
   };
-  const tasksUrl = `/project/${project.id}/task`;
+  const tasksUrl = `/projects/${project.id}/tasks`;
   const taskUrl = `${tasksUrl}/${task.id}`;
   const taskScope = { id: task.id, project: { id: project.id } };
   const editScope = { ...taskScope, assignee: { id: assignee.id } };
   const repository = {
     manager: dataSource.manager,
-    find: jest.fn(),
+    find: jest.fn<Promise<Task[]>, Parameters<Repository<Task>['find']>>(),
     findOne: jest.fn<Promise<Task | null>, [FindOneOptions<Task>]>(),
     insert: jest.fn<
       Promise<InsertResult>,
@@ -213,10 +213,16 @@ describe('Project task routes (e2e)', () => {
   it('passes the verified project to list and detail queries', async () => {
     const list = await request(app.getHttpServer()).get(tasksUrl).expect(200);
     const expectedTask = { id: task.id, assignee, author };
-    expect(list.body).toMatchObject([expectedTask]);
+    expect(list.body).toMatchObject({
+      items: [expectedTask],
+      nextOffset: null,
+    });
     expect(repository.find).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { project: { id: project.id } },
+        skip: 0,
+        take: 51,
+        order: { id: 'ASC' },
         relations: ['project', 'assignee', 'author'],
       }),
     );
@@ -231,13 +237,50 @@ describe('Project task routes (e2e)', () => {
     );
   });
 
+  it('uses the requested page within the assignee filter and returns the next offset', async () => {
+    repository.find.mockResolvedValue([task, { ...task, id: randomUUID() }]);
+    const response = await request(app.getHttpServer())
+      .get(tasksUrl)
+      .query({ offset: 3, limit: 1, assignee: assignee.id })
+      .expect(200);
+    expect(response.body).toMatchObject({
+      items: [{ id: task.id }],
+      nextOffset: 4,
+    });
+    expect(repository.find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { project: { id: project.id }, assignee: { id: assignee.id } },
+        skip: 3,
+        take: 2,
+        order: { id: 'ASC' },
+      }),
+    );
+  });
+
+  it.each([
+    'limit=0',
+    'limit=101',
+    'limit=1.5',
+    'offset=-1',
+    'offset=',
+    'offset=1&offset=2',
+    'limit=1e2',
+    'offset=9007199254740992',
+  ])('rejects invalid pagination %s', async (query) => {
+    await request(app.getHttpServer()).get(`${tasksUrl}?${query}`).expect(400);
+    expect(repository.find).not.toHaveBeenCalled();
+  });
+
   it('filters the task list by assignee within the verified project', async () => {
     const response = await request(app.getHttpServer())
       .get(tasksUrl)
       .query({ assignee: assignee.id.toUpperCase() })
       .expect(200);
 
-    expect(response.body).toMatchObject([{ id: task.id, assignee }]);
+    expect(response.body).toMatchObject({
+      items: [{ id: task.id, assignee }],
+      nextOffset: null,
+    });
     expect(repository.find).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { project: { id: project.id }, assignee: { id: assignee.id } },
@@ -254,7 +297,7 @@ describe('Project task routes (e2e)', () => {
       .query({ assignee: otherProjectMember.id })
       .expect(200);
 
-    expect(response.body).toEqual([]);
+    expect(response.body).toEqual({ items: [], nextOffset: null });
   });
 
   it.each([
@@ -272,7 +315,7 @@ describe('Project task routes (e2e)', () => {
 
   it('requires access to the project when filtering by assignee', async () => {
     await request(app.getHttpServer())
-      .get(`/project/${randomUUID()}/task`)
+      .get(`/projects/${randomUUID()}/tasks`)
       .query({ assignee: assignee.id })
       .expect(404);
 
@@ -287,7 +330,7 @@ describe('Project task routes (e2e)', () => {
     await server.get(taskUrl).expect(404);
     await server.put(taskUrl).send(changes).expect(404);
     await server
-      .post(`${taskUrl}/update-status`)
+      .patch(`${taskUrl}/status`)
       .send({ newStatus: TaskStatusType.inWork })
       .expect(404);
 
@@ -303,7 +346,7 @@ describe('Project task routes (e2e)', () => {
     await request(app.getHttpServer())
       .post(tasksUrl)
       .send({ ...changes, author: member.id, project: randomUUID() })
-      .expect(201);
+      .expect(201, { id: task.id });
 
     expect(repository.insert).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -365,7 +408,7 @@ describe('Project task routes (e2e)', () => {
       await request(app.getHttpServer())
         .put(taskUrl)
         .send({ ...changes, assignee: former.id, description: 'Updated notes' })
-        .expect(200);
+        .expect(204);
       expect(repository.update).toHaveBeenCalledWith(
         { ...taskScope, assignee: { id: former.id } },
         expect.objectContaining({ description: 'Updated notes' }),
@@ -381,7 +424,7 @@ describe('Project task routes (e2e)', () => {
     await request(app.getHttpServer())
       .put(taskUrl)
       .send({ ...changes, status: TaskStatusType.inWork })
-      .expect(200);
+      .expect(204);
 
     expect(repository.update).toHaveBeenCalledWith(
       editScope,
@@ -406,7 +449,8 @@ describe('Project task routes (e2e)', () => {
       expect.objectContaining(dates),
     );
 
-    await server.put(taskUrl).send(payload).expect(200);
+    const edited = await server.put(taskUrl).send(payload).expect(204);
+    expect(edited.text).toBe('');
     expect(repository.update).toHaveBeenCalledWith(
       editScope,
       expect.objectContaining(dates),
@@ -457,7 +501,7 @@ describe('Project task routes (e2e)', () => {
     await server
       .put(taskUrl)
       .send({ ...changes, timeEnd: null })
-      .expect(200);
+      .expect(204);
     expect(repository.update).toHaveBeenCalledWith(
       editScope,
       expect.objectContaining({ timeStart: undefined, timeEnd: null }),
@@ -539,7 +583,7 @@ describe('Project task routes (e2e)', () => {
     await server
       .put(taskUrl)
       .send(changes)
-      .expect(canEdit ? 200 : 403);
+      .expect(canEdit ? 204 : 403);
     expect(repository.update).toHaveBeenCalledTimes(canEdit ? 1 : 0);
 
     const transitions = [
@@ -555,9 +599,9 @@ describe('Project task routes (e2e)', () => {
       const canChangeStatus = allowed.includes(permission);
 
       await server
-        .post(`${taskUrl}/update-status`)
+        .patch(`${taskUrl}/status`)
         .send({ newStatus })
-        .expect(canChangeStatus ? 201 : 403);
+        .expect(canChangeStatus ? 204 : 403);
 
       expect(repository.update).toHaveBeenCalledTimes(canChangeStatus ? 1 : 0);
     }
@@ -572,7 +616,7 @@ describe('Project task routes (e2e)', () => {
     async ({ user, newStatus }) => {
       currentUser = user;
       await request(app.getHttpServer())
-        .post(`${taskUrl}/update-status`)
+        .patch(`${taskUrl}/status`)
         .send({ newStatus })
         .expect(409, {
           statusCode: 409,
@@ -592,10 +636,10 @@ describe('Project task routes (e2e)', () => {
     repository.findOne.mockResolvedValue(current);
     const transition = async (newStatus: TaskStatusType) => {
       const response = await request(app.getHttpServer())
-        .post(`${taskUrl}/update-status`)
+        .patch(`${taskUrl}/status`)
         .send({ newStatus })
-        .expect(201);
-      expect(response.body).toMatchObject({ affected: 1 });
+        .expect(204);
+      expect(response.text).toBe('');
       Object.assign(current, repository.update.mock.lastCall?.[1]);
       expect(current.status).toBe(newStatus);
     };
@@ -640,9 +684,9 @@ describe('Project task routes (e2e)', () => {
     });
 
     await request(app.getHttpServer())
-      .post(`${taskUrl}/update-status`)
+      .patch(`${taskUrl}/status`)
       .send({ newStatus: TaskStatusType.inWork })
-      .expect(201);
+      .expect(204);
 
     const update = repository.update.mock.lastCall?.[1];
     expect(update?.startedAt).toBeInstanceOf(Date);
@@ -653,7 +697,7 @@ describe('Project task routes (e2e)', () => {
   it('rejects unknown task statuses before writing', async () => {
     currentUser = owner;
     await request(app.getHttpServer())
-      .post(`${taskUrl}/update-status`)
+      .patch(`${taskUrl}/status`)
       .send({ newStatus: 'unknown' })
       .expect(400);
 
@@ -663,9 +707,9 @@ describe('Project task routes (e2e)', () => {
   it('checks the assignee and current status when updating the task', async () => {
     currentUser = assignee;
     await request(app.getHttpServer())
-      .post(`${taskUrl}/update-status`)
+      .patch(`${taskUrl}/status`)
       .send({ newStatus: TaskStatusType.inWork })
-      .expect(201);
+      .expect(204);
 
     expect(repository.update).toHaveBeenCalledWith(
       { ...taskScope, status: task.status, assignee: { id: assignee.id } },
@@ -694,7 +738,7 @@ describe('Project task routes (e2e)', () => {
       });
 
       await request(app.getHttpServer())
-        .post(`${taskUrl}/update-status`)
+        .patch(`${taskUrl}/status`)
         .send({ newStatus: TaskStatusType.inWork })
         .expect(httpStatus);
 

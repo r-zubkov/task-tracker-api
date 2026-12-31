@@ -4,12 +4,15 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { InsertResult, Repository, UpdateResult } from 'typeorm';
+import { Repository } from 'typeorm';
 import { TaskComment } from './task-comment.entity';
 import { CreateTaskCommentDto } from './dto/create-task-comment.dto';
 import { UpdateTaskCommentDto } from './dto/update-task-comment.dto';
 import { TaskService } from '../task/task.service';
 import type { User } from '../user/user.entity';
+import type { PageQueryDto } from '../../shared/dto/page-query.dto';
+import { createdId } from '../../shared/helpers/created-id.helper';
+import { Page, pageOptions, toPage } from '../../shared/helpers/page.helper';
 import { userSummarySelect } from '../user/user-summary';
 
 @Injectable()
@@ -39,14 +42,20 @@ export class TaskCommentService {
     return comment;
   }
 
-  async getAll(projectId: string, taskId: string): Promise<TaskComment[]> {
+  async getAll(
+    projectId: string,
+    taskId: string,
+    page: PageQueryDto,
+  ): Promise<Page<TaskComment>> {
     // Return 404 for a missing task and an empty list for a task with no comments.
     await this.taskService.getProjectTask(projectId, taskId);
-    return this.taskCommentRepository.find({
+    const rows = await this.taskCommentRepository.find({
+      ...pageOptions(page),
       where: { task: { id: taskId, project: { id: projectId } } },
       relations: ['author', 'task'],
       select: { author: userSummarySelect },
     });
+    return toPage(rows, page);
   }
 
   async create(
@@ -54,13 +63,14 @@ export class TaskCommentService {
     taskId: string,
     authorId: string,
     { text }: CreateTaskCommentDto,
-  ): Promise<InsertResult> {
+  ): Promise<{ id: string }> {
     const task = await this.taskService.getProjectTask(projectId, taskId);
-    return this.taskCommentRepository.insert({
+    const result = await this.taskCommentRepository.insert({
       text,
       task: { id: task.id },
       author: { id: authorId },
     });
+    return createdId(result);
   }
 
   async update(
@@ -69,7 +79,7 @@ export class TaskCommentService {
     uuid: string,
     user: User,
     { text, changeReason }: UpdateTaskCommentDto,
-  ): Promise<UpdateResult> {
+  ): Promise<void> {
     const comment = await this.get(projectId, taskId, uuid);
     if (!user.isAdmin && comment.author.id !== user.id) {
       throw new ForbiddenException(
@@ -88,6 +98,5 @@ export class TaskCommentService {
     if (!result.affected) {
       throw new NotFoundException('Comment not found');
     }
-    return result;
   }
 }

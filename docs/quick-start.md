@@ -82,7 +82,7 @@ If any administrator exists, including a blocked one, the command skips creation
 If there is no administrator and the email belongs to a regular account, the command exits with an error.
 
 The account starts with the name **System Administrator**. You can change both names through
-[`PATCH /users/:userUUID`](api.md#users). To appoint another administrator, use
+[`PATCH /users/:uuid`](api.md#users). To appoint another administrator, use
 [`POST /users/:uuid/promote`](api.md#users) with an administrator's token.
 
 Public registration creates accounts with the `user` role. On a shared instance, ask an administrator to add you to a project.
