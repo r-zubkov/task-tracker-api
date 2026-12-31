@@ -40,8 +40,9 @@ export abstract class CrudService<Entity extends ObjectLiteral> {
 
   protected async createEntity(
     entity: QueryDeepPartialEntity<Entity>,
+    repository = this.repository,
   ): Promise<{ id: string }> {
-    const result = await this.repository.insert(entity).catch(() => {
+    const result = await repository.insert(entity).catch(() => {
       throw new HttpException(
         'An error occurred while creating entity',
         HttpStatus.BAD_REQUEST,

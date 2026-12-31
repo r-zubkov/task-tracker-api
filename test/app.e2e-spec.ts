@@ -60,6 +60,7 @@ describe('AppModule (e2e)', () => {
           transaction: (run: (manager: object) => Promise<unknown>) =>
             run({
               getRepository: () => app.get<object>(getRepositoryToken(User)),
+              existsBy: () => Promise.resolve(false),
             }),
         },
         find: () =>

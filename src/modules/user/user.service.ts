@@ -17,6 +17,7 @@ import { LoginUserDto } from './dto/login-user.dto';
 import * as bcrypt from 'bcryptjs';
 import { CrudService } from '../../core/services/crud.service';
 import { ProjectService } from '../project/project.service';
+import { Project } from '../project/project.entity';
 import { Task } from '../task/task.entity';
 import { TaskTime } from '../task-time/task-time.entity';
 import { userSummarySelect } from './user-summary';
@@ -187,6 +188,18 @@ export class UserService extends CrudService<User> {
         throw new ConflictException(
           'Cannot block the last active administrator',
         );
+      }
+
+      const target = await users.findOne({
+        select: { id: true },
+        where: { id: userId, isActive: true },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (
+        target &&
+        (await manager.existsBy(Project, { owner: { id: userId } }))
+      ) {
+        throw new ConflictException('Cannot block a project owner');
       }
 
       return this.updateStatus(

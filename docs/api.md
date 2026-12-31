@@ -48,7 +48,7 @@ The last page has `nextOffset` set to `null`. If no records match or the offset 
 | `401` | Missing, invalid, or expired token, invalid credentials, or an inactive account. |
 | `403` | The caller lacks permission for the action, such as adding participants to a project they can read. |
 | `404` | The record is missing or outside the requested scope. An inaccessible project returns `404` on project reads and on nested routes, including writes. |
-| `409` | A request would block the last active administrator, a [status transition](#status-transitions) is disallowed, a client tried to reassign a closed task, or a concurrent change conflicts with a task update. |
+| `409` | A request would block the last active administrator, block a project owner, revoke an owner's membership, violate a [status transition](#status-transitions), reassign a closed task, or conflict with a concurrent task update. |
 
 Validation errors can contain an array of messages. Other errors may have a single string. For example, invalid credentials return `401` with this body.
 
@@ -115,6 +115,8 @@ Regular users receive `404` when reading another user's profile or time report, 
 
 An administrator can block their own account if another administrator is active. The server keeps at least one administrator active even when block requests run concurrently. An attempt to block the last active administrator returns `409` with `{"statusCode":409,"message":"Cannot block the last active administrator","error":"Conflict"}`. The account and its tokens remain valid.
 
+Before blocking an account, transfer ownership of every project it owns, including suspended projects. Otherwise the server returns `409` with `{"statusCode":409,"message":"Cannot block a project owner","error":"Conflict"}` and keeps the account and its tokens active. The last active administrator check takes precedence.
+
 Blocking takes effect immediately and preserves task assignments. The project owner or an administrator can use `GET /projects/:projectId/tasks?assignee=<userId>` to find the blocked user's tasks and reassign open tasks with `PUT /projects/:projectId/tasks/:taskId`. The filter works even when the user has disappeared from the participant list.
 
 ### Personal time report
@@ -155,11 +157,28 @@ The same limits apply to registration and profile updates. On `PATCH`, send `nul
 | `GET /projects` | Signed-in user | List accessible projects in `items`. |
 | `GET /projects/:uuid` | Project access | Read a project. |
 | `POST /projects` | Administrator | Create a project with `name` and optional `description`. The caller becomes the owner. |
+| `PUT /projects/:projectId/owner` | Administrator | Transfer ownership to an active participant identified by `userId`. |
 | `PATCH /projects/:uuid` | Administrator | Update `name`, `description`, or both. |
 | `POST /projects/:uuid/suspend` | Administrator | Suspend the project. |
 | `POST /projects/:uuid/activate` | Administrator | Reactivate the project. |
 
 Project names must contain 1–50 characters and descriptions must contain 1–500 characters. On `PATCH`, send `null` to clear the description. Sending `null` for `name` returns `400`.
+
+### Transfer ownership
+
+The administrator who creates a project becomes its owner. To transfer an active or suspended project, first [add the new owner as a participant](#project-participants). Send their UUID v4 in the request body.
+
+```json
+{
+  "userId": "c8659e92-2b55-41b8-94db-fe0815d4ce86"
+}
+```
+
+Success returns `204` with an empty body. Repeating the request for the same eligible owner also succeeds. The server checks project access first. An inaccessible or missing project returns `404`. A regular user with project access receives `403`, even if they own the project.
+
+A malformed project UUID or a missing, null or invalid `userId` returns `400`. An unknown user, a blocked account or a user without active membership in this project returns `400` with `{"statusCode":400,"message":"New owner must be an active member of this project","error":"Bad Request"}`.
+
+The new owner can manage tasks when the project is active. The transfer preserves memberships and task assignments. The former owner loses owner permissions immediately. Administrators retain their privileges, and task authors with project access can still edit their own tasks.
 
 ## Project participants
 
@@ -174,6 +193,8 @@ Both `POST` and `DELETE` take a JSON body with `userIds`, an array of 1–100 un
 On `POST`, every account must also be active. A blocked account triggers the same `400` response. Success returns `204` with an empty body.
 
 On `DELETE`, administrators can revoke membership for a blocked account. Activating the account later does not restore that membership. Success returns `204` with an empty body. Repeating either operation succeeds when all accounts meet the same requirements.
+
+If the batch would revoke the current owner's membership, the server rejects the entire batch with `409` and `{"statusCode":409,"message":"Cannot remove the project owner","error":"Conflict"}`. [Transfer ownership](#transfer-ownership) first.
 
 Removing a regular member immediately revokes access to the project, its tasks, comments, and time entries. Direct requests return `404`, even for tasks the former member authored or was assigned. The project disappears from their project list. Their [personal time report](#personal-time-report) still includes the date and duration of every entry they recorded there. Administrators retain access through their role.
 

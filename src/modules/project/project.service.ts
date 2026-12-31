@@ -1,10 +1,16 @@
 import type { PageQueryDto } from '../../shared/dto/page-query.dto';
 import { Page } from '../../shared/helpers/page.helper';
-import { Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, SelectQueryBuilder } from 'typeorm';
 import { Project } from './project.entity';
 import { User } from '../user/user.entity';
+import { ProjectParticipant } from '../participant/project-participant.entity';
 import { userSummarySelect } from '../user/user-summary';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
@@ -84,7 +90,50 @@ export class ProjectService
     project: CreateProjectDto,
     author: User,
   ): Promise<{ id: string }> {
-    return this.createEntity({ ...project, owner: author });
+    return this.repository.manager.transaction(async (manager) => {
+      const owner = await manager.findOne(User, {
+        select: { id: true },
+        where: { id: author.id, isActive: true },
+        lock: { mode: 'pessimistic_read' },
+      });
+      if (!owner) {
+        throw new ForbiddenException();
+      }
+      return this.createEntity(
+        { ...project, owner },
+        manager.getRepository(Project),
+      );
+    });
+  }
+
+  async transferOwner(project: Project, userId: string): Promise<void> {
+    const id = userId.toLowerCase();
+    await this.repository.manager.transaction(async (manager) => {
+      // Membership changes and blocking also lock this account before writing.
+      const owner = await manager.findOne(User, {
+        select: { id: true },
+        where: { id, isActive: true },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (
+        !owner ||
+        !(await manager.existsBy(ProjectParticipant, {
+          projectId: project.id,
+          userId: id,
+          isActive: true,
+        }))
+      ) {
+        throw new BadRequestException(
+          'New owner must be an active member of this project',
+        );
+      }
+      const result = await manager.update(Project, project.id, {
+        owner: { id },
+      });
+      if (!result.affected) {
+        throw new NotFoundException('Project not found');
+      }
+    });
   }
 
   async update(project: UpdateProjectDto, projectUUID: string): Promise<void> {

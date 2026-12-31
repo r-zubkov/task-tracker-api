@@ -465,16 +465,19 @@ describe('Project access (e2e)', () => {
     await server.get(`/projects/${projectId}/participants`).expect(status);
   });
 
+  function createdId(body: unknown): string {
+    assert(body && typeof body === 'object' && 'id' in body);
+    assert(typeof body.id === 'string');
+    expect(body).toEqual({ id: body.id });
+    return body.id;
+  }
+
   it('grants and immediately revokes access to a newly created project', async () => {
     currentUser = admin;
     const server = request(app.getHttpServer());
     const name = 'Membership lifecycle';
     const created = await server.post('/projects').send({ name }).expect(201);
-    const body: unknown = created.body;
-    assert(body && typeof body === 'object' && 'id' in body);
-    assert(typeof body.id === 'string');
-    expect(body).toEqual({ id: body.id });
-    const projectUrl = `/projects/${body.id}`;
+    const projectUrl = `/projects/${createdId(created.body)}`;
     const participantsUrl = `${projectUrl}/participants`;
     const membership = { userIds: [member.id] };
 
@@ -496,6 +499,132 @@ describe('Project access (e2e)', () => {
     currentUser = member;
     await server.get(projectUrl).expect(404);
     await server.get(participantsUrl).expect(404);
+  });
+
+  it('transfers task management between members and preserves author rights', async () => {
+    const server = request(app.getHttpServer());
+    currentUser = admin;
+    const created = await server
+      .post('/projects')
+      .send({ name: 'Transfer' })
+      .expect(201);
+    const projectUrl = `/projects/${createdId(created.body)}`;
+    const ownerUrl = `${projectUrl}/owner`;
+    const participantsUrl = `${projectUrl}/participants`;
+    const tasksUrl = `${projectUrl}/tasks`;
+    const task = {
+      name: 'Review',
+      priority: 'regular',
+      estimatedTime: 30,
+      assignee: otherMember.id,
+    };
+    const transfer = { userId: member.id };
+
+    await server.put(ownerUrl).send(transfer).expect(400);
+    await server
+      .post(participantsUrl)
+      .send({ userIds: [member.id, otherMember.id] })
+      .expect(204, '');
+    await server.put(ownerUrl).send(transfer).expect(204, '');
+    await server.put(ownerUrl).send(transfer).expect(204, '');
+    await server.post(tasksUrl).send(task).expect(201);
+    currentUser = member;
+    await server.put(ownerUrl).send({ userId: otherMember.id }).expect(403);
+    const project = await server.get(projectUrl).expect(200);
+    expect(project.body).toHaveProperty('owner.id', member.id);
+    const createdTask = await server.post(tasksUrl).send(task).expect(201);
+    const taskUrl = `${tasksUrl}/${createdId(createdTask.body)}`;
+    currentUser = otherMember;
+    await server.post(tasksUrl).send(task).expect(403);
+    currentUser = admin;
+    await server.put(ownerUrl).send({ userId: otherMember.id }).expect(204, '');
+    currentUser = member;
+    await server.post(tasksUrl).send(task).expect(403);
+    await server
+      .put(taskUrl)
+      .send({ ...task, name: 'Edited by author' })
+      .expect(204, '');
+    currentUser = otherMember;
+    await server.post(tasksUrl).send(task).expect(201);
+    currentUser = admin;
+    await server
+      .post(participantsUrl)
+      .send({ userIds: [admin.id] })
+      .expect(204, '');
+    await server.put(ownerUrl).send({ userId: admin.id }).expect(204, '');
+    await server
+      .delete(participantsUrl)
+      .send({ userIds: [member.id] })
+      .expect(204, '');
+  });
+
+  it('checks access, role and eligibility before changing the project owner', async () => {
+    const server = request(app.getHttpServer());
+    const url = `/projects/${memberProject}/owner`;
+    const body = { userId: member.id };
+    await server.put(`/projects/${otherProject}/owner`).send(body).expect(404, {
+      statusCode: 404,
+      message: 'Project not found',
+    });
+    await server.put(url).send(body).expect(403);
+    currentUser = admin;
+    await server.put('/projects/invalid/owner').send(body).expect(400);
+    for (const invalid of [{}, { userId: null }, { userId: 'invalid' }]) {
+      await server.put(url).send(invalid).expect(400);
+    }
+    for (const userId of [suspendedUser.id, randomUUID(), assignee.id]) {
+      await server.put(url).send({ userId }).expect(400, {
+        statusCode: 400,
+        message: 'New owner must be an active member of this project',
+        error: 'Bad Request',
+      });
+    }
+    await server
+      .put(`/projects/${removedFromProject}/owner`)
+      .send(body)
+      .expect(400);
+    const project = await server.get(`/projects/${memberProject}`).expect(200);
+    expect(project.body).toHaveProperty('owner.id', admin.id);
+  });
+
+  it('protects the owner against blocking and removal of the entire membership batch', async () => {
+    const server = request(app.getHttpServer());
+    currentUser = admin;
+    const created = await server
+      .post('/projects')
+      .send({ name: 'Owner protection' })
+      .expect(201);
+    const projectUrl = `/projects/${createdId(created.body)}`;
+    const participantsUrl = `${projectUrl}/participants`;
+    const membership = { userIds: [member.id, otherMember.id, admin.id] };
+    await server.post(participantsUrl).send(membership).expect(204, '');
+    await server.post(`${projectUrl}/suspend`).expect(204, '');
+    await server
+      .put(`${projectUrl}/owner`)
+      .send({ userId: member.id.toUpperCase() })
+      .expect(204, '');
+    await server.delete(participantsUrl).send(membership).expect(409, {
+      statusCode: 409,
+      message: 'Cannot remove the project owner',
+      error: 'Conflict',
+    });
+    await server.delete(`/users/${member.id}`).expect(409, {
+      statusCode: 409,
+      message: 'Cannot block a project owner',
+      error: 'Conflict',
+    });
+    const participants = await server.get(participantsUrl).expect(200);
+    expect(participants.body).toHaveProperty('items.length', 3);
+    await server
+      .put(`${projectUrl}/owner`)
+      .send({ userId: admin.id })
+      .expect(204, '');
+    await server
+      .delete(participantsUrl)
+      .send({ userIds: [member.id, otherMember.id] })
+      .expect(204, '');
+    await server.delete(`/users/${member.id}`).expect(204, '');
+    await server.post(`/users/${member.id}/activate`).expect(204, '');
   });
 
   it('rejects the entire membership change if any account is ineligible', async () => {

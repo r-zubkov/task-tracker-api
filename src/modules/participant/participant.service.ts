@@ -1,6 +1,11 @@
 import type { PageQueryDto } from '../../shared/dto/page-query.dto';
 import { Page, pageOptions, toPage } from '../../shared/helpers/page.helper';
-import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import {
+  ConflictException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+} from '@nestjs/common';
 import { ProjectParticipantsDto } from './dto/project-participants.dto';
 import { Project } from '../project/project.entity';
 import { In, Repository } from 'typeorm';
@@ -89,6 +94,16 @@ export class ParticipantService {
             }),
           );
         }
+      }
+      if (
+        !isActive &&
+        changes.length &&
+        (await manager.existsBy(Project, {
+          id: projectId,
+          owner: { id: In(changes.map((row) => row.userId)) },
+        }))
+      ) {
+        throw new ConflictException('Cannot remove the project owner');
       }
       await manager.save(changes);
     });
