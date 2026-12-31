@@ -222,7 +222,7 @@ describe('Project task routes (e2e)', () => {
         where: { project: { id: project.id } },
         skip: 0,
         take: 51,
-        order: { id: 'ASC' },
+        order: { createdAt: 'DESC', id: 'DESC' },
         relations: ['project', 'assignee', 'author'],
       }),
     );
@@ -252,7 +252,7 @@ describe('Project task routes (e2e)', () => {
         where: { project: { id: project.id }, assignee: { id: assignee.id } },
         skip: 3,
         take: 2,
-        order: { id: 'ASC' },
+        order: { createdAt: 'DESC', id: 'DESC' },
       }),
     );
   });
@@ -313,10 +313,22 @@ describe('Project task routes (e2e)', () => {
     expect(repository.find).not.toHaveBeenCalled();
   });
 
-  it('requires access to the project when filtering by assignee', async () => {
+  it.each([
+    'status=',
+    'status=unknown',
+    'status=new&status=delayed',
+    'priority=',
+    'priority=urgent',
+    'priority=low&priority=high',
+  ])('rejects invalid task filters %s', async (query) => {
+    await request(app.getHttpServer()).get(`${tasksUrl}?${query}`).expect(400);
+    expect(repository.find).not.toHaveBeenCalled();
+  });
+
+  it('requires project access before applying task filters', async () => {
     await request(app.getHttpServer())
       .get(`/projects/${randomUUID()}/tasks`)
-      .query({ assignee: assignee.id })
+      .query({ assignee: assignee.id, status: 'new', priority: 'high' })
       .expect(404);
 
     expect(repository.find).not.toHaveBeenCalled();

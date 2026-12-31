@@ -338,6 +338,106 @@ describe('Project access (e2e)', () => {
     });
   });
 
+  it('pages tasks with equal creation dates by descending ID', async () => {
+    const server = request(app.getHttpServer());
+    const url = `/projects/${memberProject}/tasks`;
+    const ids = Array.from({ length: 65 }, () => randomUUID());
+    const insert = db.prepare(
+      "INSERT INTO task (id, projectId, created_at, status) VALUES (?, ?, ?, 'new')",
+    );
+    db.exec('BEGIN');
+    try {
+      for (const id of ids) {
+        insert.run(id, memberProject, '2026-01-01 12:00:00');
+      }
+      const expected = ids.sort().reverse();
+      let offset = 0;
+      for (const nextOffset of [30, 60, null]) {
+        const response = await server
+          .get(url)
+          .query({ offset, limit: 30, status: 'new' })
+          .expect(200);
+        expect(response.body).toMatchObject({
+          items: expected.slice(offset, offset + 30).map((id) => ({ id })),
+          nextOffset,
+        });
+        offset += 30;
+      }
+    } finally {
+      db.exec('ROLLBACK');
+    }
+  });
+
+  it('combines task filters within the project before sorting and paging', async () => {
+    const server = request(app.getHttpServer());
+    const url = `/projects/${memberProject}/tasks`;
+    const filters = {
+      assignee: otherMember.id,
+      status: 'in_work',
+      priority: 'high',
+    };
+    const insert = db.prepare(
+      'INSERT INTO task (id, projectId, assigneeId, status, priority, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    );
+    const newest = randomUUID();
+    const oldest = randomUUID();
+    db.exec('BEGIN');
+    try {
+      const { assignee, status, priority } = filters;
+      insert.run(
+        oldest,
+        memberProject,
+        assignee,
+        status,
+        priority,
+        '2026-01-01',
+      );
+      insert.run(
+        newest,
+        memberProject,
+        assignee,
+        status,
+        priority,
+        '2026-01-02',
+      );
+      const later = '2026-01-03';
+      insert.run(randomUUID(), otherProject, assignee, status, priority, later);
+      insert.run(
+        randomUUID(),
+        memberProject,
+        member.id,
+        status,
+        priority,
+        later,
+      );
+      insert.run(randomUUID(), memberProject, assignee, 'new', priority, later);
+      insert.run(randomUUID(), memberProject, assignee, status, 'low', later);
+
+      const first = await server
+        .get(url)
+        .query({ ...filters, limit: 1 })
+        .expect(200);
+      expect(first.body).toMatchObject({
+        items: [{ id: newest }],
+        nextOffset: 1,
+      });
+      const last = await server
+        .get(url)
+        .query({ ...filters, offset: 1, limit: 1 })
+        .expect(200);
+      expect(last.body).toMatchObject({
+        items: [{ id: oldest }],
+        nextOffset: null,
+      });
+      await server
+        .get(url)
+        .query({ ...filters, status: 'rejected' })
+        .expect(200, { items: [], nextOffset: null });
+    } finally {
+      db.exec('ROLLBACK');
+    }
+  });
+
   it('shows only current cycle dates for tasks returned before the fix', async () => {
     const server = request(app.getHttpServer());
     const tasksUrl = `/projects/${memberProject}/tasks`;

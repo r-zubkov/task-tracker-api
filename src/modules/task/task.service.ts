@@ -27,7 +27,7 @@ import { isScheduleValid } from './task-schedule.helper';
 import { ProjectParticipant } from '../participant/project-participant.entity';
 import { Project } from '../project/project.entity';
 import { User } from '../user/user.entity';
-import type { PageQueryDto } from '../../shared/dto/page-query.dto';
+import type { TaskQueryDto } from './dto/task-query.dto';
 import { createdId } from '../../shared/helpers/created-id.helper';
 import { Page, pageOptions, toPage } from '../../shared/helpers/page.helper';
 import { userSummarySelect } from '../user/user-summary';
@@ -130,22 +130,21 @@ export class TaskService {
     );
   }
 
-  async getAll(
-    projectId: string,
-    page: PageQueryDto,
-    assigneeId?: string,
-  ): Promise<Page<Task>> {
+  async getAll(projectId: string, query: TaskQueryDto): Promise<Page<Task>> {
+    const { assignee, status, priority } = query;
     const where: FindOptionsWhere<Task> = { project: { id: projectId } };
-    if (assigneeId !== undefined) {
-      where.assignee = { id: assigneeId.toLowerCase() };
-    }
+    if (assignee !== undefined) where.assignee = { id: assignee.toLowerCase() };
+    if (status !== undefined) where.status = status;
+    if (priority !== undefined) where.priority = priority;
+
     const rows = await this.taskRepository.find({
-      ...pageOptions(page),
+      ...pageOptions(query),
+      order: { createdAt: 'DESC', id: 'DESC' },
       where,
       relations: ['project', 'assignee', 'author'],
       select: { assignee: userSummarySelect, author: userSummarySelect },
     });
-    return toPage(rows, page);
+    return toPage(rows, query);
   }
 
   async create(

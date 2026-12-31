@@ -71,6 +71,8 @@ export class Baseline1795985097214 implements MigrationInterface {
         \`assigneeId\` varchar(36) NOT NULL,
         \`authorId\` varchar(36) NOT NULL,
         PRIMARY KEY (\`id\`),
+        INDEX \`IDX_task_project_created_id\` (\`projectId\`, \`created_at\`, \`id\`),
+        INDEX \`IDX_task_project_assignee_created_id\` (\`projectId\`, \`assigneeId\`, \`created_at\`, \`id\`),
         CONSTRAINT \`FK_3797a20ef5553ae87af126bc2fe\` FOREIGN KEY (\`projectId\`) REFERENCES \`project\`(\`id\`) ON DELETE NO ACTION ON UPDATE NO ACTION,
         CONSTRAINT \`FK_7384988f7eeb777e44802a0baca\` FOREIGN KEY (\`assigneeId\`) REFERENCES \`user\`(\`id\`) ON DELETE NO ACTION ON UPDATE NO ACTION,
         CONSTRAINT \`FK_30cb9d78297c1f2a2e07df1a616\` FOREIGN KEY (\`authorId\`) REFERENCES \`user\`(\`id\`) ON DELETE NO ACTION ON UPDATE NO ACTION

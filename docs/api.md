@@ -25,7 +25,7 @@ User objects nested in project, task, comment, time entry, and time report respo
 
 ### Pagination
 
-User, project, participant, task, comment, and time entry lists accept the same query parameters. The server applies access checks and filters before paging. Users and projects are ordered by `created` descending, then by `id` ascending. Participants, tasks, comments, and time entries are ordered by `id` ascending.
+All lists accept `offset` and `limit`. The server applies access checks and filters before paging. Users and projects are ordered by `created` descending, then by `id` ascending. Tasks are ordered by `createdAt` descending, then by `id` descending. Participants, comments, and time entries are ordered by `id` ascending.
 
 | Parameter | Default | Accepted values |
 | --- | --- | --- |
@@ -219,13 +219,31 @@ For example, `GET /projects/:projectId/participants` could return the following 
 
 | Method and path | Access | Request and result |
 | --- | --- | --- |
-| `GET /projects/:projectId/tasks` | Project access | List tasks as a [page](#pagination). The optional `assignee` query parameter filters by a single user UUID within the requested project. |
+| `GET /projects/:projectId/tasks` | Project access | List tasks as a [page](#pagination) with optional [filters](#task-filters). |
 | `GET /projects/:projectId/tasks/:taskId` | Project access | Read a task with `taskComments` and `taskTrackedTime`. |
 | `POST /projects/:projectId/tasks` | Project owner or administrator | Create a task using the task fields below. |
 | `PUT /projects/:projectId/tasks/:taskId` | Task author, project owner, or administrator | Update a task using the task fields below. |
 | `PATCH /projects/:projectId/tasks/:taskId/status` | Project owner, administrator, or assigned user | Send `newStatus`. The assigned user cannot set `returned` unless they also have project owner or administrator access. |
 
-Omit `assignee` to include all tasks in the project. A valid UUID with no matching tasks returns an empty page. An empty, repeated, or invalid `assignee` returns `400` for an accessible project.
+### Task filters
+
+The server returns tasks from the requested project that match every supplied filter. Omit all filters to list all tasks in the project.
+
+| Parameter | Accepted values |
+| --- | --- |
+| `assignee` | A user UUID, including a former participant with existing assignments |
+| `status` | `new`, `in_work`, `delayed`, `rejected`, `completed`, or `returned` |
+| `priority` | `low`, `regular`, or `high` |
+
+For example, this request returns the first 30 high-priority tasks in progress for one assignee.
+
+```http
+GET /projects/9c52a63b-ef20-4b92-9aca-45f94856c1cf/tasks?assignee=c8659e92-2b55-41b8-94db-fe0815d4ce86&status=in_work&priority=high&limit=30
+```
+
+An inaccessible or missing project returns `404`. For an accessible project, empty, repeated, or invalid filters return `400`. A valid query with no matches returns `200` with `{"items":[],"nextOffset":null}`.
+
+The order is stable for an unchanged result set. If tasks enter or leave the result set between requests, offsets can shift and a client can see a task twice or miss it.
 
 ### Task fields
 

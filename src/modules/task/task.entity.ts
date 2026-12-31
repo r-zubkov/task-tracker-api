@@ -2,6 +2,7 @@ import { Transform } from 'class-transformer';
 import {
   Column,
   Entity,
+  Index,
   ManyToOne,
   OneToMany,
   PrimaryGeneratedColumn,
@@ -32,6 +33,13 @@ export const closedTaskStatuses = [
 ];
 
 @Entity()
+@Index('IDX_task_project_created_id', ['project', 'createdAt', 'id'])
+@Index('IDX_task_project_assignee_created_id', [
+  'project',
+  'assignee',
+  'createdAt',
+  'id',
+])
 export class Task {
   @PrimaryGeneratedColumn('uuid')
   declare id: string;

@@ -19,7 +19,7 @@ import { UpdateTaskDto } from './dto/update-task.dto';
 import { UpdateTaskStatusDto } from './dto/update-task-status.dto';
 import { ProjectAccessGuard } from '../../core/guards/project-access.guard';
 import type { ProjectRequest } from '../../core/interfaces/request.interface';
-import { PageQueryDto } from '../../shared/dto/page-query.dto';
+import { TaskQueryDto } from './dto/task-query.dto';
 
 @Controller('projects/:projectId/tasks')
 @UseGuards(ProjectAccessGuard)
@@ -29,12 +29,10 @@ export class TaskController {
   @Get()
   getAll(
     @Req() { project }: ProjectRequest,
-    @Query('assignee', new ParseUUIDPipe({ optional: true }))
-    assignee: string | undefined,
     @Query(new ValidationPipe({ transform: true, whitelist: true }))
-    page: PageQueryDto,
+    query: TaskQueryDto,
   ) {
-    return this.taskService.getAll(project.id, page, assignee);
+    return this.taskService.getAll(project.id, query);
   }
 
   @Get(':taskId')

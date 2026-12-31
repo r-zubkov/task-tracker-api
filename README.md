@@ -6,7 +6,7 @@ A REST API for teams to manage projects, assign tasks, and track time.
 
 - Create projects and manage who can access them.
 - Assign tasks, set priorities, and plan start and end dates.
-- Filter tasks by assignee and track progress from assignment to completion.
+- Browse tasks newest first, filter by assignee, status, and priority, and track progress from assignment to completion.
 - Discuss tasks in comments and record time spent on each task.
 - Review a team member’s time entries across projects.
 
