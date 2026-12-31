@@ -13,11 +13,11 @@ export class TaskComment {
   @Column('varchar', { name: 'change_reason', length: 150, nullable: true })
   declare changeReason: string | null;
 
-  @Column('datetime', { name: 'updated_at', nullable: true })
-  declare updatedAt: string | null;
+  @Column('datetime', { precision: 3, name: 'updated_at', nullable: true })
+  declare updatedAt: Date | null;
 
-  @Column('datetime', { name: 'created_at', nullable: false })
-  declare createdAt: string;
+  @Column('datetime', { precision: 3, name: 'created_at', nullable: false })
+  declare createdAt: Date;
 
   @ManyToOne(() => User, (user) => user.taskAuthor, { nullable: false })
   declare author: User;

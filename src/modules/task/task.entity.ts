@@ -71,10 +71,10 @@ export class Task {
   @Column('varchar', { length: 5000, nullable: true })
   declare description: string | null;
 
-  @Column('datetime', { name: 'time_start', nullable: true })
+  @Column('datetime', { precision: 3, name: 'time_start', nullable: true })
   declare timeStart: Date | null;
 
-  @Column('datetime', { name: 'time_end', nullable: true })
+  @Column('datetime', { precision: 3, name: 'time_end', nullable: true })
   declare timeEnd: Date | null;
 
   // Tasks returned before the cycle reset can still carry the previous dates.
@@ -83,7 +83,7 @@ export class Task {
       obj.status === TaskStatusType.returned ? null : obj.startedAt,
     { toPlainOnly: true },
   )
-  @Column('datetime', { name: 'started_at', nullable: true })
+  @Column('datetime', { precision: 3, name: 'started_at', nullable: true })
   declare startedAt: Date | null;
 
   @Transform(
@@ -91,14 +91,14 @@ export class Task {
       obj.status === TaskStatusType.completed ? obj.executedAt : null,
     { toPlainOnly: true },
   )
-  @Column('datetime', { name: 'executed_at', nullable: true })
+  @Column('datetime', { precision: 3, name: 'executed_at', nullable: true })
   declare executedAt: Date | null;
 
-  @Column('datetime', { name: 'updated_at', nullable: true })
-  declare updatedAt: string | null;
+  @Column('datetime', { precision: 3, name: 'updated_at', nullable: true })
+  declare updatedAt: Date | null;
 
-  @Column('datetime', { name: 'created_at', nullable: false })
-  declare createdAt: string;
+  @Column('datetime', { precision: 3, name: 'created_at', nullable: false })
+  declare createdAt: Date;
 
   @ManyToOne(() => Project, (project) => project.tasks, { nullable: false })
   declare project: Project;

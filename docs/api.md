@@ -23,6 +23,14 @@
 
 User objects nested in project, task, comment, time entry, and time report responses contain only `id`, `firstName`, and `lastName`. Use the user profile endpoint for additional profile fields when you have permission to read them.
 
+### Dates and timestamps
+
+Responses use UTC timestamps with millisecond precision, such as `2026-12-31T23:59:59.999Z`. The API preserves milliseconds in task schedules. A timestamp sent without fractional seconds comes back with `.000Z`.
+
+Tasks, comments, and time entries have a `createdAt` timestamp and an `updatedAt` field that stays `null` until the first edit. For users and projects, `created` and `updated` both start at the creation time.
+
+The profile field `birthDate` is a calendar date in `YYYY-MM-DD` format. A time entry date supplied in that format represents midnight UTC on the given day.
+
 ### Pagination
 
 All lists accept `offset` and `limit`. The server applies access checks and filters before paging. Users and projects are ordered by `created` descending, then by `id` ascending. Tasks are ordered by `createdAt` descending, then by `id` descending. Participants, comments, and time entries are ordered by `id` ascending.

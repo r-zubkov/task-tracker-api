@@ -7,7 +7,7 @@ export class TaskTime {
   @PrimaryGeneratedColumn('uuid')
   declare id: string;
 
-  @Column('datetime', { nullable: false })
+  @Column('datetime', { precision: 3, nullable: false })
   declare date: Date;
 
   @Column({ name: 'time_spent', unsigned: true, nullable: false })
@@ -16,11 +16,11 @@ export class TaskTime {
   @Column('varchar', { name: 'change_reason', length: 150, nullable: true })
   declare changeReason: string | null;
 
-  @Column('datetime', { name: 'updated_at', nullable: true })
-  declare updatedAt: string | null;
+  @Column('datetime', { precision: 3, name: 'updated_at', nullable: true })
+  declare updatedAt: Date | null;
 
-  @Column('datetime', { name: 'created_at', nullable: false })
-  declare createdAt: string;
+  @Column('datetime', { precision: 3, name: 'created_at', nullable: false })
+  declare createdAt: Date;
 
   @ManyToOne(() => User, (user) => user.taskAuthorTrackedTime, {
     nullable: false,

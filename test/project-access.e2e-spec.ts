@@ -7,12 +7,14 @@ import {
 import { APP_GUARD, Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { escape } from 'mysql2';
 import { strict as assert } from 'node:assert';
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import type { AuthenticatedRequest } from '../src/core/interfaces/request.interface';
+import { createDatabaseOptions } from '../src/database/database-options';
 import { ParticipantController } from '../src/modules/participant/participant.controller';
 import { ParticipantService } from '../src/modules/participant/participant.service';
 import { ProjectParticipant } from '../src/modules/participant/project-participant.entity';
@@ -164,17 +166,10 @@ describe('Project access (e2e)', () => {
       insertTime.run(randomUUID(), taskId, member.id, 15);
     }
 
+    const options = createDatabaseOptions();
     const dataSource = new ProjectTestDataSource({
-      type: 'mysql',
+      ...options,
       database: 'main',
-      entities: [
-        Project,
-        ProjectParticipant,
-        User,
-        Task,
-        TaskComment,
-        TaskTime,
-      ],
     });
     await dataSource.buildMetadatas();
     const queryRunner = dataSource.createQueryRunner();
@@ -209,9 +204,17 @@ describe('Project access (e2e)', () => {
           db.exec(sql === 'START TRANSACTION' ? 'BEGIN' : sql);
           return Promise.resolve();
         }
-        const values = parameters.map((value: unknown) =>
-          typeof value === 'boolean' ? Number(value) : value,
-        );
+        const values = parameters.map((value: unknown) => {
+          if (value instanceof Date) {
+            // Use mysql2's wire value, tagged as UTC for SQLite's text columns.
+            const datetime = escape(value, false, options.timezone).slice(
+              1,
+              -1,
+            );
+            return datetime.replace(' ', 'T') + 'Z';
+          }
+          return typeof value === 'boolean' ? Number(value) : value;
+        });
         // SQLite executes the lookup without MySQL's shared lock clause.
         const statement = db.prepare(
           sql
@@ -600,6 +603,89 @@ describe('Project access (e2e)', () => {
     await server.get(projectUrl).expect(404);
     await server.get(participantsUrl).expect(404);
   });
+
+  const utcTimestamp: unknown = expect.stringMatching(/\.\d{3}Z$/);
+
+  function creationTime(body: unknown): string {
+    assert(body && typeof body === 'object' && 'createdAt' in body);
+    assert(typeof body.createdAt === 'string');
+    expect(body.createdAt).toEqual(utcTimestamp);
+    return body.createdAt;
+  }
+
+  it('preserves UTC milliseconds across midnight and clears only the requested bound', async () => {
+    const metadata = app.get(DataSource).getMetadata(Task);
+    for (const field of ['timeStart', 'timeEnd']) {
+      expect(metadata.findColumnWithPropertyName(field)?.precision).toBe(3);
+    }
+    currentUser = admin;
+    const server = request(app.getHttpServer());
+    const tasksUrl = `/projects/${memberProject}/tasks`;
+    const task = {
+      name: 'Midnight',
+      priority: 'regular',
+      estimatedTime: 30,
+      assignee: member.id,
+    };
+    const schedule = {
+      timeStart: '2026-12-31T23:59:59.999Z',
+      timeEnd: '2027-01-01T00:00:00.123Z',
+    };
+    const created = await server
+      .post(tasksUrl)
+      .send({ ...task, ...schedule })
+      .expect(201);
+    const url = `${tasksUrl}/${createdId(created.body)}`;
+    const original = await server.get(url).expect(200);
+    expect(original.body).toMatchObject({ ...schedule, updatedAt: null });
+
+    await server
+      .put(url)
+      .send({ ...task, timeEnd: null })
+      .expect(204, '');
+    const edited = await server.get(url).expect(200);
+    expect(edited.body).toMatchObject({
+      timeStart: schedule.timeStart,
+      timeEnd: null,
+      createdAt: creationTime(original.body),
+      updatedAt: utcTimestamp,
+    });
+  });
+
+  it.each([
+    ['comments', { text: 'Review' }, { text: 'Reviewed' }],
+    [
+      'time-entries',
+      { date: '2027-01-01', timeSpent: 30 },
+      { date: null, timeSpent: 45 },
+    ],
+  ] as const)(
+    'sets UTC timestamps on creation and editing of %s',
+    async (resource, input, changes) => {
+      currentUser = otherMember;
+      const server = request(app.getHttpServer());
+      const path = `/projects/${memberProject}/tasks/${visibleTask}/${resource}`;
+      const created = await server.post(path).send(input).expect(201);
+      const url = `${path}/${createdId(created.body)}`;
+      const original = await server.get(url).expect(200);
+      expect(original.body).toHaveProperty('updatedAt', null);
+
+      await server
+        .put(url)
+        .send({ ...changes, changeReason: 'Correction' })
+        .expect(204, '');
+      const edited = await server.get(url).expect(200);
+      expect(edited.body).toMatchObject({
+        createdAt: creationTime(original.body),
+        updatedAt: utcTimestamp,
+      });
+      if (resource === 'time-entries') {
+        const date = '2027-01-01T00:00:00.000Z';
+        expect(original.body).toHaveProperty('date', date);
+        expect(edited.body).toHaveProperty('date', date);
+      }
+    },
+  );
 
   it('transfers task management between members and preserves author rights', async () => {
     const server = request(app.getHttpServer());

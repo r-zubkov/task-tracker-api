@@ -8,10 +8,11 @@ import { TaskComment } from '../modules/task-comment/task-comment.entity';
 import { TaskTime } from '../modules/task-time/task-time.entity';
 import { Task } from '../modules/task/task.entity';
 import { User } from '../modules/user/user.entity';
+import { TimestampSubscriber } from './timestamp.subscriber';
 
 export const databaseEnvFile = 'src/env/database.env';
 
-export function createDatabaseOptions(): DataSourceOptions {
+export function createDatabaseOptions() {
   const logging = process.env.DATABASE_LOGGING;
   const host = process.env.DATABASE_HOST;
   const caPath = process.env.DATABASE_SSL_CA_PATH;
@@ -26,6 +27,7 @@ export function createDatabaseOptions(): DataSourceOptions {
   return {
     type: 'mysql',
     connectorPackage: 'mysql2',
+    timezone: 'Z',
     host,
     port: process.env.DATABASE_PORT
       ? Number(process.env.DATABASE_PORT)
@@ -43,9 +45,10 @@ export function createDatabaseOptions(): DataSourceOptions {
     database: process.env.DATABASE_NAME,
     logging: logging === 'all' ? 'all' : logging === 'true',
     entities: [User, Project, ProjectParticipant, Task, TaskComment, TaskTime],
+    subscribers: [TimestampSubscriber],
     migrations: [join(__dirname, 'migrations', `*${extname(__filename)}`)],
     migrationsTransactionMode: 'each',
     synchronize: false,
     migrationsRun: false,
-  };
+  } satisfies DataSourceOptions;
 }
