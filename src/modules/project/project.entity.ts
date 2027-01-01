@@ -10,7 +10,7 @@ import {
 } from 'typeorm';
 import { User } from '../user/user.entity';
 import { Task } from '../task/task.entity';
-import { ProjectParticipant } from '../participant/project-participant.entity';
+import { ProjectParticipant } from '../project-participant/project-participant.entity';
 
 @Entity()
 export class Project {

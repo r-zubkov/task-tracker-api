@@ -6,7 +6,7 @@ import {
   IsUUID,
 } from 'class-validator';
 
-export class ProjectParticipantsDto {
+export class UpdateProjectParticipantsDto {
   @IsArray()
   @ArrayUnique()
   @ArrayMinSize(1)

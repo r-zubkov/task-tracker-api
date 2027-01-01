@@ -3,35 +3,32 @@ import { JwtService } from '@nestjs/jwt';
 import { UserService } from '../user/user.service';
 import { CreateUserDto } from '../user/dto/create-user.dto';
 import { User } from '../user/user.entity';
-import { LoginUserDto } from '../user/dto/login-user.dto';
+import { UserCredentialsDto } from '../user/dto/user-credentials.dto';
 import { ConfigService } from '@nestjs/config';
 
 @Injectable()
 export class AuthService {
   constructor(
-    private readonly usersService: UserService,
+    private readonly userService: UserService,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
   ) {}
 
   signUp(userDto: CreateUserDto): Promise<{ id: string }> {
-    return this.usersService.create(userDto);
+    return this.userService.create(userDto);
   }
 
-  async signIn(loginUserDto: LoginUserDto) {
+  async signIn(credentials: UserCredentialsDto) {
     const { id, tokenVersion } =
-      await this.usersService.findByEmail(loginUserDto);
+      await this.userService.authenticate(credentials);
     return {
       accessToken: this.jwtService.sign({ sub: id, tokenVersion }),
       expiresIn: this.configService.getOrThrow<string>('AUTH_EXPIRESIN'),
     };
   }
 
-  async validateUser(userId: string, tokenVersion: number): Promise<User> {
-    const user = await this.usersService.findActiveByToken(
-      userId,
-      tokenVersion,
-    );
+  async validateToken(userId: string, tokenVersion: number): Promise<User> {
+    const user = await this.userService.findActiveByToken(userId, tokenVersion);
     if (!user) {
       throw new HttpException('Invalid token', HttpStatus.UNAUTHORIZED);
     }

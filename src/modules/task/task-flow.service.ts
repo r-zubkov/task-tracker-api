@@ -1,32 +1,28 @@
 import { Injectable } from '@nestjs/common';
-import { TaskStatusType } from './task.entity';
+import { TaskStatus } from './task.entity';
 
 @Injectable()
 export class TaskFlowService {
-  getNextTaskStatus = (currentTaskStatus: string): string[] => {
+  getNextStatuses = (currentTaskStatus: string): string[] => {
     switch (currentTaskStatus) {
       case 'new': {
-        return [
-          TaskStatusType.inWork,
-          TaskStatusType.rejected,
-          TaskStatusType.delayed,
-        ];
+        return [TaskStatus.inWork, TaskStatus.rejected, TaskStatus.delayed];
       }
 
       case 'in_work': {
-        return [TaskStatusType.completed, TaskStatusType.delayed];
+        return [TaskStatus.completed, TaskStatus.delayed];
       }
 
       case 'completed': {
-        return [TaskStatusType.returned];
+        return [TaskStatus.returned];
       }
 
       case 'delayed': {
-        return [TaskStatusType.inWork, TaskStatusType.rejected];
+        return [TaskStatus.inWork, TaskStatus.rejected];
       }
 
       case 'returned': {
-        return [TaskStatusType.inWork, TaskStatusType.rejected];
+        return [TaskStatus.inWork, TaskStatus.rejected];
       }
 
       case 'rejected': {
@@ -36,10 +32,7 @@ export class TaskFlowService {
     return [];
   };
 
-  isAvailableNextStatus(
-    currentTaskStatus: string,
-    newTaskStatus: string,
-  ): boolean {
-    return this.getNextTaskStatus(currentTaskStatus).includes(newTaskStatus);
+  canTransitionTo(currentTaskStatus: string, newTaskStatus: string): boolean {
+    return this.getNextStatuses(currentTaskStatus).includes(newTaskStatus);
   }
 }

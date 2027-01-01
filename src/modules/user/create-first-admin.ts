@@ -1,14 +1,14 @@
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { DataSource } from 'typeorm';
-import { LoginUserDto } from './dto/login-user.dto';
+import { UserCredentialsDto } from './dto/user-credentials.dto';
 import { User, UserRole } from './user.entity';
 
 export async function createFirstAdmin(
   dataSource: DataSource,
-  credentials: LoginUserDto,
+  credentials: UserCredentialsDto,
 ): Promise<boolean> {
-  const login = plainToInstance(LoginUserDto, credentials, {
+  const login = plainToInstance(UserCredentialsDto, credentials, {
     excludeExtraneousValues: true,
   });
   const errors = await validate(login);

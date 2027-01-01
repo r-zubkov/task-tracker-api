@@ -18,16 +18,16 @@ import {
   Or,
   Repository,
 } from 'typeorm';
-import { closedTaskStatuses, Task, TaskStatusType } from './task.entity';
+import { closedTaskStatuses, Task, TaskStatus } from './task.entity';
 import { CreateTaskDto } from './dto/create-task.dto';
 import { UpdateTaskDto } from './dto/update-task.dto';
 import { UpdateTaskStatusDto } from './dto/update-task-status.dto';
 import { TaskFlowService } from './task-flow.service';
 import { isScheduleValid } from './task-schedule.helper';
-import { ProjectParticipant } from '../participant/project-participant.entity';
+import { ProjectParticipant } from '../project-participant/project-participant.entity';
 import { Project } from '../project/project.entity';
 import { TaskComment } from '../task-comment/task-comment.entity';
-import { TaskTime } from '../task-time/task-time.entity';
+import { TaskTimeEntry } from '../task-time-entry/task-time-entry.entity';
 import { User } from '../user/user.entity';
 import type { TaskQueryDto } from './dto/task-query.dto';
 import { createdId } from '../../shared/helpers/created-id.helper';
@@ -46,14 +46,14 @@ export class TaskService {
     private taskFlowService: TaskFlowService,
   ) {}
 
-  async getProjectTask(
+  async getTaskInProject(
     projectId: string,
-    uuid: string,
+    taskId: string,
     relations: string[] = [],
     select?: FindOneOptions<Task>['select'],
   ): Promise<Task> {
     const task = await this.taskRepository.findOne({
-      where: { id: uuid, project: { id: projectId } },
+      where: { id: taskId, project: { id: projectId } },
       relations,
       select,
     });
@@ -95,10 +95,10 @@ export class TaskService {
     return Boolean(participant);
   }
 
-  async get(projectId: string, uuid: string): Promise<Task> {
-    const task = await this.getProjectTask(
+  async getById(projectId: string, taskId: string): Promise<Task> {
+    const task = await this.getTaskInProject(
       projectId,
-      uuid,
+      taskId,
       ['project', 'assignee', 'author'],
       { assignee: userSummarySelect, author: userSummarySelect },
     );
@@ -119,7 +119,7 @@ export class TaskService {
           author: userSummarySelect,
         },
       }),
-      manager.find(TaskTime, {
+      manager.find(TaskTimeEntry, {
         where,
         relations: ['author'],
         select: {
@@ -138,7 +138,7 @@ export class TaskService {
     return task;
   }
 
-  async getAll(projectId: string, query: TaskQueryDto): Promise<Page<Task>> {
+  async list(projectId: string, query: TaskQueryDto): Promise<Page<Task>> {
     const { assignee, status, priority } = query;
     const where: FindOptionsWhere<Task> = { project: { id: projectId } };
     if (assignee !== undefined) where.assignee = { id: assignee.toLowerCase() };
@@ -194,9 +194,9 @@ export class TaskService {
     changes: UpdateTaskDto,
     project: Project,
     user: User,
-    uuid: string,
+    taskId: string,
   ): Promise<void> {
-    const task = await this.getProjectTask(project.id, uuid, [
+    const task = await this.getTaskInProject(project.id, taskId, [
       'author',
       'assignee',
     ]);
@@ -220,7 +220,7 @@ export class TaskService {
 
     // Keep a one-sided change valid if another request edits the opposite bound.
     const scope: FindOptionsWhere<Task> = {
-      id: uuid,
+      id: taskId,
       project: { id: project.id },
     };
     if (start && end === undefined) {
@@ -257,7 +257,7 @@ export class TaskService {
       });
       if (!result.affected) {
         const current = await manager.findOne(Task, {
-          where: { id: uuid, project: { id: project.id } },
+          where: { id: taskId, project: { id: project.id } },
           relations: ['assignee'],
         });
         if (!current) {
@@ -278,28 +278,28 @@ export class TaskService {
     { newStatus }: UpdateTaskStatusDto,
     project: Project,
     user: User,
-    uuid: string,
+    taskId: string,
   ): Promise<void> {
     const canManage = this.canManageTasks(project, user);
-    const task = await this.getProjectTask(project.id, uuid, ['assignee']);
+    const task = await this.getTaskInProject(project.id, taskId, ['assignee']);
     const canChangeAsAssignee =
-      task.assignee.id === user.id && newStatus !== TaskStatusType.returned;
+      task.assignee.id === user.id && newStatus !== TaskStatus.returned;
     if (!canManage && !canChangeAsAssignee) {
       throw new ForbiddenException('Cannot change this task status');
     }
 
-    if (!this.taskFlowService.isAvailableNextStatus(task.status, newStatus)) {
+    if (!this.taskFlowService.canTransitionTo(task.status, newStatus)) {
       throw new ConflictException(
         `Cannot change task status from ${task.status} to ${newStatus}`,
       );
     }
 
     let startedAt = task.startedAt;
-    if (newStatus === TaskStatusType.returned) {
+    if (newStatus === TaskStatus.returned) {
       startedAt = null;
     } else if (
-      newStatus === TaskStatusType.inWork &&
-      (task.status !== TaskStatusType.delayed || !startedAt)
+      newStatus === TaskStatus.inWork &&
+      (task.status !== TaskStatus.delayed || !startedAt)
     ) {
       startedAt = new Date();
     }
@@ -307,7 +307,7 @@ export class TaskService {
     const requiredAssignment = canManage ? {} : { assignee: { id: user.id } };
     const result = await this.taskRepository.update(
       {
-        id: uuid,
+        id: taskId,
         project: { id: project.id },
         status: task.status,
         ...requiredAssignment,
@@ -315,13 +315,13 @@ export class TaskService {
       {
         status: newStatus,
         startedAt,
-        executedAt: newStatus === TaskStatusType.completed ? new Date() : null,
+        executedAt: newStatus === TaskStatus.completed ? new Date() : null,
       },
     );
     if (!result.affected) {
       // The update can miss if the task disappeared or its status or assignee changed.
       // This lookup throws 404 if the task is no longer in the project.
-      await this.getProjectTask(project.id, uuid);
+      await this.getTaskInProject(project.id, taskId);
       throw new ConflictException('Task status or assignment has changed');
     }
   }

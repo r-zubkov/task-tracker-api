@@ -25,22 +25,22 @@ export class TaskCommentController {
   constructor(private readonly taskCommentService: TaskCommentService) {}
 
   @Get(':commentId')
-  get(
+  getById(
     @Req() { project }: ProjectRequest,
     @Param('taskId', ParseUUIDPipe) taskId: string,
     @Param('commentId', ParseUUIDPipe) commentId: string,
   ) {
-    return this.taskCommentService.get(project.id, taskId, commentId);
+    return this.taskCommentService.getById(project.id, taskId, commentId);
   }
 
   @Get()
-  getAll(
+  list(
     @Req() { project }: ProjectRequest,
     @Param('taskId', ParseUUIDPipe) taskId: string,
     @Query(new ValidationPipe({ transform: true, whitelist: true }))
     page: PageQueryDto,
   ) {
-    return this.taskCommentService.getAll(project.id, taskId, page);
+    return this.taskCommentService.list(project.id, taskId, page);
   }
 
   @Post()

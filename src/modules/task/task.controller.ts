@@ -27,20 +27,20 @@ export class TaskController {
   constructor(private readonly taskService: TaskService) {}
 
   @Get()
-  getAll(
+  list(
     @Req() { project }: ProjectRequest,
     @Query(new ValidationPipe({ transform: true, whitelist: true }))
     query: TaskQueryDto,
   ) {
-    return this.taskService.getAll(project.id, query);
+    return this.taskService.list(project.id, query);
   }
 
   @Get(':taskId')
-  get(
+  getById(
     @Req() { project }: ProjectRequest,
     @Param('taskId', ParseUUIDPipe) taskId: string,
   ) {
-    return this.taskService.get(project.id, taskId);
+    return this.taskService.getById(project.id, taskId);
   }
 
   @Post()

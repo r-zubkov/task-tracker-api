@@ -15,7 +15,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, SelectQueryBuilder } from 'typeorm';
 import { Project } from './project.entity';
 import { User } from '../user/user.entity';
-import { ProjectParticipant } from '../participant/project-participant.entity';
+import { ProjectParticipant } from '../project-participant/project-participant.entity';
 import { userSummarySelect } from '../user/user-summary';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
@@ -53,21 +53,24 @@ export class ProjectService {
     return query;
   }
 
-  async getAll(user: User, page: PageQueryDto): Promise<Page<Project>> {
+  async list(user: User, page: PageQueryDto): Promise<Page<Project>> {
     return pageByCreationDate(this.buildProjectReadQuery(user), page);
   }
 
-  async get(user: User, uuid: string): Promise<Project> {
-    const project = await this.findEntity(user, uuid);
+  async getById(user: User, projectId: string): Promise<Project> {
+    const project = await this.findAccessibleById(user, projectId);
     if (!project) {
       throw new NotFoundException('Entity not found');
     }
     return project;
   }
 
-  async findEntity(user: User, uuid: string): Promise<Project | null> {
+  async findAccessibleById(
+    user: User,
+    projectId: string,
+  ): Promise<Project | null> {
     return this.buildProjectReadQuery(user)
-      .andWhere('project.id = :id', { id: uuid })
+      .andWhere('project.id = :id', { id: projectId })
       .getOne();
   }
 
@@ -121,23 +124,23 @@ export class ProjectService {
     });
   }
 
-  async update(project: UpdateProjectDto, projectUUID: string): Promise<void> {
-    return updateById(this.repository, projectUUID, project);
+  async update(project: UpdateProjectDto, projectId: string): Promise<void> {
+    return updateById(this.repository, projectId, project);
   }
 
-  async delete(uuid: string): Promise<void> {
+  async suspend(projectId: string): Promise<void> {
     return changeActiveStatus(
       this.repository,
-      uuid,
+      projectId,
       { isActive: false },
       'Project',
     );
   }
 
-  async restore(uuid: string): Promise<void> {
+  async activate(projectId: string): Promise<void> {
     return changeActiveStatus(
       this.repository,
-      uuid,
+      projectId,
       { isActive: true },
       'Project',
     );

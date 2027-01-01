@@ -15,18 +15,18 @@ import request from 'supertest';
 import { DataSource } from 'typeorm';
 import type { AuthenticatedRequest } from '../src/core/interfaces/request.interface';
 import { createDatabaseOptions } from '../src/database/database-options';
-import { ParticipantController } from '../src/modules/participant/participant.controller';
-import { ParticipantService } from '../src/modules/participant/participant.service';
-import { ProjectParticipant } from '../src/modules/participant/project-participant.entity';
+import { ProjectParticipantController } from '../src/modules/project-participant/project-participant.controller';
+import { ProjectParticipantService } from '../src/modules/project-participant/project-participant.service';
+import { ProjectParticipant } from '../src/modules/project-participant/project-participant.entity';
 import { ProjectController } from '../src/modules/project/project.controller';
 import { Project } from '../src/modules/project/project.entity';
 import { ProjectService } from '../src/modules/project/project.service';
 import { TaskComment } from '../src/modules/task-comment/task-comment.entity';
 import { TaskCommentController } from '../src/modules/task-comment/task-comment.controller';
 import { TaskCommentService } from '../src/modules/task-comment/task-comment.service';
-import { TaskTime } from '../src/modules/task-time/task-time.entity';
-import { TaskTimeController } from '../src/modules/task-time/task-time.controller';
-import { TaskTimeService } from '../src/modules/task-time/task-time.service';
+import { TaskTimeEntry } from '../src/modules/task-time-entry/task-time-entry.entity';
+import { TaskTimeEntryController } from '../src/modules/task-time-entry/task-time-entry.controller';
+import { TaskTimeEntryService } from '../src/modules/task-time-entry/task-time-entry.service';
 import { TaskController } from '../src/modules/task/task.controller';
 import { Task } from '../src/modules/task/task.entity';
 import { TaskFlowService } from '../src/modules/task/task-flow.service';
@@ -234,11 +234,11 @@ describe('Project access (e2e)', () => {
     const moduleFixture = await Test.createTestingModule({
       controllers: [
         ProjectController,
-        ParticipantController,
+        ProjectParticipantController,
         UserController,
         TaskController,
         TaskCommentController,
-        TaskTimeController,
+        TaskTimeEntryController,
       ],
       providers: [
         {
@@ -252,12 +252,12 @@ describe('Project access (e2e)', () => {
           },
         },
         ProjectService,
-        ParticipantService,
+        ProjectParticipantService,
         UserService,
         TaskService,
         TaskFlowService,
         TaskCommentService,
-        TaskTimeService,
+        TaskTimeEntryService,
         { provide: DataSource, useValue: dataSource },
         {
           provide: getRepositoryToken(Project),
@@ -280,8 +280,8 @@ describe('Project access (e2e)', () => {
           useValue: queryRunner.manager.getRepository(TaskComment),
         },
         {
-          provide: getRepositoryToken(TaskTime),
-          useValue: queryRunner.manager.getRepository(TaskTime),
+          provide: getRepositoryToken(TaskTimeEntry),
+          useValue: queryRunner.manager.getRepository(TaskTimeEntry),
         },
       ],
     }).compile();

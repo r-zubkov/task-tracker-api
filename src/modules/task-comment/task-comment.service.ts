@@ -23,14 +23,14 @@ export class TaskCommentService {
     private readonly taskService: TaskService,
   ) {}
 
-  async get(
+  async getById(
     projectId: string,
     taskId: string,
-    uuid: string,
+    commentId: string,
   ): Promise<TaskComment> {
     const comment = await this.taskCommentRepository.findOne({
       where: {
-        id: uuid,
+        id: commentId,
         task: { id: taskId, project: { id: projectId } },
       },
       relations: ['author', 'task'],
@@ -42,13 +42,13 @@ export class TaskCommentService {
     return comment;
   }
 
-  async getAll(
+  async list(
     projectId: string,
     taskId: string,
     page: PageQueryDto,
   ): Promise<Page<TaskComment>> {
     // Return 404 for a missing task and an empty list for a task with no comments.
-    await this.taskService.getProjectTask(projectId, taskId);
+    await this.taskService.getTaskInProject(projectId, taskId);
     const rows = await this.taskCommentRepository.find({
       ...pageOptions(page),
       where: { task: { id: taskId, project: { id: projectId } } },
@@ -64,7 +64,7 @@ export class TaskCommentService {
     authorId: string,
     { text }: CreateTaskCommentDto,
   ): Promise<{ id: string }> {
-    const task = await this.taskService.getProjectTask(projectId, taskId);
+    const task = await this.taskService.getTaskInProject(projectId, taskId);
     const result = await this.taskCommentRepository.insert({
       text,
       task: { id: task.id },
@@ -76,11 +76,11 @@ export class TaskCommentService {
   async update(
     projectId: string,
     taskId: string,
-    uuid: string,
+    commentId: string,
     user: User,
     { text, changeReason }: UpdateTaskCommentDto,
   ): Promise<void> {
-    const comment = await this.get(projectId, taskId, uuid);
+    const comment = await this.getById(projectId, taskId, commentId);
     if (!user.isAdmin && comment.author.id !== user.id) {
       throw new ForbiddenException(
         'Only the author or an administrator can edit this comment',

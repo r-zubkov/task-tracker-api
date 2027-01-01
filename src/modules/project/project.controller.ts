@@ -31,20 +31,20 @@ export class ProjectController {
   constructor(private readonly projectService: ProjectService) {}
 
   @Get()
-  getAll(
+  list(
     @Req() request: AuthenticatedRequest,
     @Query(new ValidationPipe({ transform: true, whitelist: true }))
     page: PageQueryDto,
   ) {
-    return this.projectService.getAll(request.user, page);
+    return this.projectService.list(request.user, page);
   }
 
-  @Get(':uuid')
-  get(
+  @Get(':projectId')
+  getById(
     @Req() request: AuthenticatedRequest,
-    @Param('uuid', ParseUUIDPipe) uuid: string,
+    @Param('projectId', ParseUUIDPipe) projectId: string,
   ) {
-    return this.projectService.get(request.user, uuid);
+    return this.projectService.getById(request.user, projectId);
   }
 
   @Post()
@@ -67,27 +67,27 @@ export class ProjectController {
     return this.projectService.transferOwner(request.project, userId);
   }
 
-  @Patch(':uuid')
+  @Patch(':projectId')
   @HttpCode(204)
   @Role(UserRole.admin)
   update(
     @Body(new ValidationPipe()) project: UpdateProjectDto,
-    @Param('uuid', ParseUUIDPipe) uuid: string,
+    @Param('projectId', ParseUUIDPipe) projectId: string,
   ) {
-    return this.projectService.update(project, uuid);
+    return this.projectService.update(project, projectId);
   }
 
-  @Post(':uuid/suspend')
+  @Post(':projectId/suspend')
   @HttpCode(204)
   @Role(UserRole.admin)
-  suspend(@Param('uuid', ParseUUIDPipe) uuid: string) {
-    return this.projectService.delete(uuid);
+  suspend(@Param('projectId', ParseUUIDPipe) projectId: string) {
+    return this.projectService.suspend(projectId);
   }
 
-  @Post(':uuid/activate')
+  @Post(':projectId/activate')
   @HttpCode(204)
   @Role(UserRole.admin)
-  activate(@Param('uuid', ParseUUIDPipe) uuid: string) {
-    return this.projectService.restore(uuid);
+  activate(@Param('projectId', ParseUUIDPipe) projectId: string) {
+    return this.projectService.activate(projectId);
   }
 }

@@ -116,12 +116,12 @@ The API checks the current account status, role, and token version on each reque
 | Method and path | Access | Request and result |
 | --- | --- | --- |
 | `GET /users` | Administrator | List users in `items`. |
-| `GET /users/:uuid` | Account owner or administrator | Read a profile. |
-| `GET /users/:uuid/tracked-time` | Account owner or administrator | Return all time entries authored by the requested user. See [Personal time report](#personal-time-report). No entries return `[]`. |
-| `PATCH /users/:uuid` | Account owner or administrator | Update one or more [profile fields](#profile-fields). |
-| `POST /users/:uuid/promote` | Administrator | Grant the `admin` role to an active account. Send the user's UUID in the path with an empty body. |
-| `DELETE /users/:uuid` | Administrator | Block the account and revoke its access tokens. |
-| `POST /users/:uuid/activate` | Administrator | Reactivate the account so the user can sign in again. |
+| `GET /users/:userId` | Account owner or administrator | Read a profile. |
+| `GET /users/:userId/tracked-time` | Account owner or administrator | Return all time entries authored by the requested user. See [Personal time report](#personal-time-report). No entries return `[]`. |
+| `PATCH /users/:userId` | Account owner or administrator | Update one or more [profile fields](#profile-fields). |
+| `POST /users/:userId/promote` | Administrator | Grant the `admin` role to an active account. Send the user's UUID in the path with an empty body. |
+| `DELETE /users/:userId` | Administrator | Block the account and revoke its access tokens. |
+| `POST /users/:userId/activate` | Administrator | Reactivate the account so the user can sign in again. |
 
 Promotion returns `204` with an empty body, including on repeat requests.
 The new role takes effect on the next request with the user's existing token. An invalid UUID returns `400`,
@@ -172,12 +172,12 @@ The same limits apply to registration and profile updates. On `PATCH`, send `nul
 | Method and path | Access | Request and result |
 | --- | --- | --- |
 | `GET /projects` | Signed-in user | List accessible projects in `items`. |
-| `GET /projects/:uuid` | Project access | Read a project. |
+| `GET /projects/:projectId` | Project access | Read a project. |
 | `POST /projects` | Administrator | Create a project with `name` and optional `description`. The caller becomes the owner. |
 | `PUT /projects/:projectId/owner` | Administrator | Transfer ownership to an active participant identified by `userId`. |
-| `PATCH /projects/:uuid` | Administrator | Update `name`, `description`, or both. |
-| `POST /projects/:uuid/suspend` | Administrator | Suspend the project. |
-| `POST /projects/:uuid/activate` | Administrator | Reactivate the project. |
+| `PATCH /projects/:projectId` | Administrator | Update `name`, `description`, or both. |
+| `POST /projects/:projectId/suspend` | Administrator | Suspend the project. |
+| `POST /projects/:projectId/activate` | Administrator | Reactivate the project. |
 
 Project names must contain 1–50 characters and descriptions must contain 1–500 characters. On `PATCH`, send `null` to clear the description. Sending `null` for `name` returns `400`.
 

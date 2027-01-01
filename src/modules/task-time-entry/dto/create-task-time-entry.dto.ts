@@ -2,7 +2,7 @@ import { IsInt, IsOptional, IsPositive, Max, Min } from 'class-validator';
 import { Expose } from 'class-transformer';
 import { IsDate } from '../../../core/decorators/date.decorator';
 
-export class CreateTaskTimeDto {
+export class CreateTaskTimeEntryDto {
   @IsDate()
   @Expose()
   @IsOptional()

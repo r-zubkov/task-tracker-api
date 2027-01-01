@@ -1,5 +1,5 @@
 import { TaskFlowService } from './task-flow.service';
-import { TaskStatusType } from './task.entity';
+import { TaskStatus } from './task.entity';
 
 describe('TaskFlowService', () => {
   const taskFlow = new TaskFlowService();
@@ -10,8 +10,8 @@ describe('TaskFlowService', () => {
     delayed,
     rejected,
     returned,
-  } = TaskStatusType;
-  const transitions: [string, TaskStatusType[]][] = [
+  } = TaskStatus;
+  const transitions: [string, TaskStatus[]][] = [
     [newTask, [inWork, rejected, delayed]],
     [inWork, [completed, delayed]],
     [completed, [returned]],
@@ -24,8 +24,8 @@ describe('TaskFlowService', () => {
   it.each(transitions)(
     'allows only the valid transitions from %s',
     (from, to) => {
-      const allowed = Object.values(TaskStatusType).filter((status) =>
-        taskFlow.isAvailableNextStatus(from, status),
+      const allowed = Object.values(TaskStatus).filter((status) =>
+        taskFlow.canTransitionTo(from, status),
       );
 
       expect(new Set(allowed)).toEqual(new Set(to));

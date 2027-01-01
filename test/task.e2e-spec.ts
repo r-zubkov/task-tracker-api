@@ -14,16 +14,16 @@ import type {
   UpdateResult,
 } from 'typeorm';
 import type { AuthenticatedRequest } from '../src/core/interfaces/request.interface';
-import { ProjectParticipant } from '../src/modules/participant/project-participant.entity';
+import { ProjectParticipant } from '../src/modules/project-participant/project-participant.entity';
 import { Project } from '../src/modules/project/project.entity';
 import { ProjectService } from '../src/modules/project/project.service';
 import { TaskComment } from '../src/modules/task-comment/task-comment.entity';
-import { TaskTime } from '../src/modules/task-time/task-time.entity';
+import { TaskTimeEntry } from '../src/modules/task-time-entry/task-time-entry.entity';
 import { TaskController } from '../src/modules/task/task.controller';
 import {
-  PriorityType,
+  TaskPriority,
   Task,
-  TaskStatusType,
+  TaskStatus,
 } from '../src/modules/task/task.entity';
 import { TaskFlowService } from '../src/modules/task/task-flow.service';
 import { TaskService } from '../src/modules/task/task.service';
@@ -53,7 +53,14 @@ describe('Project task routes (e2e)', () => {
   const dataSource = new TaskTestDataSource({
     type: 'mysql',
     database: 'main',
-    entities: [Project, ProjectParticipant, User, Task, TaskComment, TaskTime],
+    entities: [
+      Project,
+      ProjectParticipant,
+      User,
+      Task,
+      TaskComment,
+      TaskTimeEntry,
+    ],
   });
   const queryRunner = dataSource.createQueryRunner();
   const query = jest.spyOn(queryRunner, 'query');
@@ -77,11 +84,11 @@ describe('Project task routes (e2e)', () => {
     project,
     author,
     assignee,
-    status: TaskStatusType.new,
+    status: TaskStatus.new,
   });
   const changes = {
     name: 'Plan next sprint',
-    priority: PriorityType.regular,
+    priority: TaskPriority.regular,
     estimatedTime: 60,
     assignee: assignee.id,
   };
@@ -181,7 +188,7 @@ describe('Project task routes (e2e)', () => {
         {
           provide: ProjectService,
           useValue: {
-            findEntity: (_user: User, projectId: string) =>
+            findAccessibleById: (_user: User, projectId: string) =>
               Promise.resolve(projectId === project.id ? project : null),
           },
         },
@@ -350,7 +357,7 @@ describe('Project task routes (e2e)', () => {
     await server.put(taskUrl).send(changes).expect(404);
     await server
       .patch(`${taskUrl}/status`)
-      .send({ newStatus: TaskStatusType.inWork })
+      .send({ newStatus: TaskStatus.inWork })
       .expect(404);
 
     expect(repository.findOne).toHaveBeenCalledTimes(3);
@@ -423,7 +430,7 @@ describe('Project task routes (e2e)', () => {
       repository.findOne.mockResolvedValue({
         ...task,
         assignee: former,
-        status: TaskStatusType.completed,
+        status: TaskStatus.completed,
       });
       await request(app.getHttpServer())
         .put(taskUrl)
@@ -443,7 +450,7 @@ describe('Project task routes (e2e)', () => {
     currentUser = author;
     await request(app.getHttpServer())
       .put(taskUrl)
-      .send({ ...changes, status: TaskStatusType.inWork })
+      .send({ ...changes, status: TaskStatus.inWork })
       .expect(204);
 
     expect(repository.update).toHaveBeenCalledWith(
@@ -607,11 +614,11 @@ describe('Project task routes (e2e)', () => {
     expect(repository.update).toHaveBeenCalledTimes(canEdit ? 1 : 0);
 
     const transitions = [
-      [TaskStatusType.new, TaskStatusType.inWork, 'execute'],
-      [TaskStatusType.inWork, TaskStatusType.completed, 'execute'],
-      [TaskStatusType.inWork, TaskStatusType.delayed, 'execute'],
-      [TaskStatusType.new, TaskStatusType.rejected, 'execute'],
-      [TaskStatusType.completed, TaskStatusType.returned, 'return'],
+      [TaskStatus.new, TaskStatus.inWork, 'execute'],
+      [TaskStatus.inWork, TaskStatus.completed, 'execute'],
+      [TaskStatus.inWork, TaskStatus.delayed, 'execute'],
+      [TaskStatus.new, TaskStatus.rejected, 'execute'],
+      [TaskStatus.completed, TaskStatus.returned, 'return'],
     ] as const;
     for (const [status, newStatus, permission] of transitions) {
       repository.findOne.mockResolvedValueOnce({ ...task, status });
@@ -628,9 +635,9 @@ describe('Project task routes (e2e)', () => {
   });
 
   it.each([
-    { role: 'administrator', user: admin, newStatus: TaskStatusType.completed },
-    { role: 'assignee', user: assignee, newStatus: TaskStatusType.completed },
-    { role: 'project owner', user: owner, newStatus: TaskStatusType.returned },
+    { role: 'administrator', user: admin, newStatus: TaskStatus.completed },
+    { role: 'assignee', user: assignee, newStatus: TaskStatus.completed },
+    { role: 'project owner', user: owner, newStatus: TaskStatus.returned },
   ])(
     'rejects invalid status transitions for the $role',
     async ({ user, newStatus }) => {
@@ -654,7 +661,7 @@ describe('Project task routes (e2e)', () => {
       executedAt: null,
     });
     repository.findOne.mockResolvedValue(current);
-    const transition = async (newStatus: TaskStatusType) => {
+    const transition = async (newStatus: TaskStatus) => {
       const response = await request(app.getHttpServer())
         .patch(`${taskUrl}/status`)
         .send({ newStatus })
@@ -665,30 +672,30 @@ describe('Project task routes (e2e)', () => {
     };
 
     currentUser = assignee;
-    await transition(TaskStatusType.delayed);
+    await transition(TaskStatus.delayed);
     expect(current).toMatchObject({ startedAt: null, executedAt: null });
-    await transition(TaskStatusType.inWork);
+    await transition(TaskStatus.inWork);
     const firstStart = current.startedAt;
     expect(firstStart).toBeInstanceOf(Date);
     expect(current.executedAt).toBeNull();
-    await transition(TaskStatusType.delayed);
+    await transition(TaskStatus.delayed);
     expect(current).toMatchObject({ startedAt: firstStart, executedAt: null });
-    await transition(TaskStatusType.inWork);
+    await transition(TaskStatus.inWork);
     expect(current.startedAt).toBe(firstStart);
-    await transition(TaskStatusType.completed);
+    await transition(TaskStatus.completed);
     expect(current.startedAt).toBe(firstStart);
     const firstCompletion = current.executedAt;
     expect(firstCompletion).toBeInstanceOf(Date);
 
     currentUser = owner;
-    await transition(TaskStatusType.returned);
+    await transition(TaskStatus.returned);
     expect(current).toMatchObject({ startedAt: null, executedAt: null });
     currentUser = assignee;
-    await transition(TaskStatusType.inWork);
+    await transition(TaskStatus.inWork);
     expect(current.startedAt).toBeInstanceOf(Date);
     expect(current.startedAt).not.toBe(firstStart);
     expect(current.executedAt).toBeNull();
-    await transition(TaskStatusType.completed);
+    await transition(TaskStatus.completed);
     expect(current.executedAt).toBeInstanceOf(Date);
     expect(current.executedAt).not.toBe(firstCompletion);
   });
@@ -698,14 +705,14 @@ describe('Project task routes (e2e)', () => {
     const startedAt = new Date('2025-01-01T10:00:00Z');
     repository.findOne.mockResolvedValueOnce({
       ...task,
-      status: TaskStatusType.returned,
+      status: TaskStatus.returned,
       startedAt,
       executedAt: new Date('2025-01-01T12:00:00Z'),
     });
 
     await request(app.getHttpServer())
       .patch(`${taskUrl}/status`)
-      .send({ newStatus: TaskStatusType.inWork })
+      .send({ newStatus: TaskStatus.inWork })
       .expect(204);
 
     const update = repository.update.mock.lastCall?.[1];
@@ -728,12 +735,12 @@ describe('Project task routes (e2e)', () => {
     currentUser = assignee;
     await request(app.getHttpServer())
       .patch(`${taskUrl}/status`)
-      .send({ newStatus: TaskStatusType.inWork })
+      .send({ newStatus: TaskStatus.inWork })
       .expect(204);
 
     expect(repository.update).toHaveBeenCalledWith(
       { ...taskScope, status: task.status, assignee: { id: assignee.id } },
-      expect.objectContaining({ status: TaskStatusType.inWork }),
+      expect.objectContaining({ status: TaskStatus.inWork }),
     );
   });
 
@@ -741,7 +748,7 @@ describe('Project task routes (e2e)', () => {
     { scenario: 'is gone', taskAfterUpdate: null, httpStatus: 404 },
     {
       scenario: 'has a different status',
-      taskAfterUpdate: { ...task, status: TaskStatusType.delayed },
+      taskAfterUpdate: { ...task, status: TaskStatus.delayed },
       httpStatus: 409,
     },
   ])(
@@ -759,7 +766,7 @@ describe('Project task routes (e2e)', () => {
 
       await request(app.getHttpServer())
         .patch(`${taskUrl}/status`)
-        .send({ newStatus: TaskStatusType.inWork })
+        .send({ newStatus: TaskStatus.inWork })
         .expect(httpStatus);
 
       expect(repository.findOne).toHaveBeenLastCalledWith(

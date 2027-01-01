@@ -5,9 +5,9 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { TaskTime } from './task-time.entity';
-import { CreateTaskTimeDto } from './dto/create-task-time.dto';
-import { UpdateTaskTimeDto } from './dto/update-task-time.dto';
+import { TaskTimeEntry } from './task-time-entry.entity';
+import { CreateTaskTimeEntryDto } from './dto/create-task-time-entry.dto';
+import { UpdateTaskTimeEntryDto } from './dto/update-task-time-entry.dto';
 import { TaskService } from '../task/task.service';
 import type { PageQueryDto } from '../../shared/dto/page-query.dto';
 import { createdId } from '../../shared/helpers/created-id.helper';
@@ -15,21 +15,21 @@ import { Page, pageOptions, toPage } from '../../shared/helpers/page.helper';
 import { userSummarySelect } from '../user/user-summary';
 
 @Injectable()
-export class TaskTimeService {
+export class TaskTimeEntryService {
   constructor(
-    @InjectRepository(TaskTime)
-    private readonly taskTimeRepository: Repository<TaskTime>,
+    @InjectRepository(TaskTimeEntry)
+    private readonly taskTimeEntryRepository: Repository<TaskTimeEntry>,
     private readonly taskService: TaskService,
   ) {}
 
-  async get(
+  async getById(
     projectId: string,
     taskId: string,
-    uuid: string,
-  ): Promise<TaskTime> {
-    const entry = await this.taskTimeRepository.findOne({
+    timeEntryId: string,
+  ): Promise<TaskTimeEntry> {
+    const entry = await this.taskTimeEntryRepository.findOne({
       where: {
-        id: uuid,
+        id: timeEntryId,
         task: { id: taskId, project: { id: projectId } },
       },
       relations: ['author', 'task'],
@@ -41,14 +41,14 @@ export class TaskTimeService {
     return entry;
   }
 
-  async getAll(
+  async list(
     projectId: string,
     taskId: string,
     page: PageQueryDto,
-  ): Promise<Page<TaskTime>> {
+  ): Promise<Page<TaskTimeEntry>> {
     // Return 404 for a missing task and an empty list for a task with no time entries.
-    await this.taskService.getProjectTask(projectId, taskId);
-    const rows = await this.taskTimeRepository.find({
+    await this.taskService.getTaskInProject(projectId, taskId);
+    const rows = await this.taskTimeEntryRepository.find({
       ...pageOptions(page),
       where: { task: { id: taskId, project: { id: projectId } } },
       relations: ['author', 'task'],
@@ -61,10 +61,10 @@ export class TaskTimeService {
     projectId: string,
     taskId: string,
     authorId: string,
-    { date, timeSpent }: CreateTaskTimeDto,
+    { date, timeSpent }: CreateTaskTimeEntryDto,
   ): Promise<{ id: string }> {
-    const task = await this.taskService.getProjectTask(projectId, taskId);
-    const result = await this.taskTimeRepository.insert({
+    const task = await this.taskService.getTaskInProject(projectId, taskId);
+    const result = await this.taskTimeEntryRepository.insert({
       date: typeof date === 'string' ? new Date(date) : new Date(),
       timeSpent,
       task: { id: task.id },
@@ -76,16 +76,16 @@ export class TaskTimeService {
   async update(
     projectId: string,
     taskId: string,
-    uuid: string,
+    timeEntryId: string,
     authorId: string,
-    { date, timeSpent, changeReason }: UpdateTaskTimeDto,
+    { date, timeSpent, changeReason }: UpdateTaskTimeEntryDto,
   ): Promise<void> {
-    const entry = await this.get(projectId, taskId, uuid);
+    const entry = await this.getById(projectId, taskId, timeEntryId);
     if (entry.author.id !== authorId) {
       throw new ForbiddenException('Only the author can edit this time entry');
     }
 
-    const result = await this.taskTimeRepository.update(
+    const result = await this.taskTimeEntryRepository.update(
       { id: entry.id, task: { id: entry.task.id }, author: { id: authorId } },
       {
         date: typeof date === 'string' ? new Date(date) : undefined,

@@ -9,8 +9,8 @@ import {
 import { Project } from '../project/project.entity';
 import { Task } from '../task/task.entity';
 import { TaskComment } from '../task-comment/task-comment.entity';
-import { TaskTime } from '../task-time/task-time.entity';
-import { ProjectParticipant } from '../participant/project-participant.entity';
+import { TaskTimeEntry } from '../task-time-entry/task-time-entry.entity';
+import { ProjectParticipant } from '../project-participant/project-participant.entity';
 import { Exclude } from 'class-transformer';
 
 export enum UserRole {
@@ -81,17 +81,17 @@ export class User {
   )
   declare projectParticipants: ProjectParticipant[];
 
-  @OneToMany(() => Task, (taskAuthor) => taskAuthor.author)
-  declare taskAuthor: Task[];
+  @OneToMany(() => Task, (task) => task.author)
+  declare authoredTasks: Task[];
 
-  @OneToMany(() => TaskTime, (taskTime) => taskTime.author)
-  declare taskAuthorTrackedTime: TaskTime[];
+  @OneToMany(() => TaskTimeEntry, (taskTimeEntry) => taskTimeEntry.author)
+  declare authoredTimeEntries: TaskTimeEntry[];
 
   @OneToMany(() => Task, (task) => task.assignee)
-  declare taskAssignee: Task[];
+  declare assignedTasks: Task[];
 
-  @OneToMany(() => TaskComment, (commentAuthor) => commentAuthor.author)
-  declare commentAuthor: TaskComment[];
+  @OneToMany(() => TaskComment, (comment) => comment.author)
+  declare authoredComments: TaskComment[];
 
   get isAdmin(): boolean {
     return this.role === UserRole.admin;

@@ -18,15 +18,15 @@ import { User, UserRole } from './user.entity';
 import { Repository, SelectQueryBuilder } from 'typeorm';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
-import { LoginUserDto } from './dto/login-user.dto';
+import { UserCredentialsDto } from './dto/user-credentials.dto';
 import * as bcrypt from 'bcryptjs';
 import { ProjectService } from '../project/project.service';
 import { Project } from '../project/project.entity';
 import { Task } from '../task/task.entity';
-import { TaskTime } from '../task-time/task-time.entity';
+import { TaskTimeEntry } from '../task-time-entry/task-time-entry.entity';
 import { userSummarySelect } from './user-summary';
 
-type HistoricalTime = Pick<TaskTime, 'date' | 'timeSpent'>;
+type HistoricalTime = Pick<TaskTimeEntry, 'date' | 'timeSpent'>;
 
 @Injectable()
 export class UserService {
@@ -46,15 +46,15 @@ export class UserService {
     return query;
   }
 
-  async getAll(user: User, page: PageQueryDto): Promise<Page<User>> {
+  async list(user: User, page: PageQueryDto): Promise<Page<User>> {
     return pageByCreationDate(this.buildUserReadQuery(user), page);
   }
 
-  async get(user: User, uuid: string): Promise<User> {
-    const userId = uuid.toLowerCase();
-    this.assertCanReadUserData(user, userId);
+  async getById(user: User, userId: string): Promise<User> {
+    const normalizedUserId = userId.toLowerCase();
+    this.assertCanReadUserData(user, normalizedUserId);
     const query = this.buildUserReadQuery(user).andWhere('user.id = :id', {
-      id: userId,
+      id: normalizedUserId,
     });
     if (user.isAdmin) {
       query
@@ -71,10 +71,10 @@ export class UserService {
 
   async getTrackedTime(
     user: User,
-    uuid: string,
+    userId: string,
   ): Promise<(Task | { taskTrackedTime: HistoricalTime[] })[]> {
-    const userId = uuid.toLowerCase();
-    this.assertCanReadUserData(user, userId);
+    const normalizedUserId = userId.toLowerCase();
+    this.assertCanReadUserData(user, normalizedUserId);
     const accessibleProjects =
       this.projectService.buildProjectAccessQuery(user);
     accessibleProjects.select(`${accessibleProjects.alias}.id`);
@@ -91,7 +91,9 @@ export class UserService {
       .addSelect(
         Object.keys(userSummarySelect).map((field) => `author.${field}`),
       )
-      .where('author.id = :trackedTimeUserId', { trackedTimeUserId: userId })
+      .where('author.id = :trackedTimeUserId', {
+        trackedTimeUserId: normalizedUserId,
+      })
       .setParameters(accessibleProjects.getParameters());
 
     if (!user.isAdmin) {
@@ -134,18 +136,18 @@ export class UserService {
   async update(
     actor: User,
     user: UpdateUserDto,
-    userUUID: string,
+    userId: string,
   ): Promise<void> {
-    const userId = userUUID.toLowerCase();
-    if (!this.canAccessProfile(actor, userId)) {
+    const normalizedUserId = userId.toLowerCase();
+    if (!this.canAccessProfile(actor, normalizedUserId)) {
       throw new ForbiddenException();
     }
 
-    return updateById(this.repository, userId, user);
+    return updateById(this.repository, normalizedUserId, user);
   }
 
-  async promote(uuid: string): Promise<void> {
-    const id = uuid.toLowerCase();
+  async promote(userId: string): Promise<void> {
+    const id = userId.toLowerCase();
     return this.repository.manager.transaction(async (manager) => {
       const users = manager.getRepository(User);
       const user = await users.findOne({
@@ -165,8 +167,8 @@ export class UserService {
     });
   }
 
-  async delete(uuid: string): Promise<void> {
-    const userId = uuid.toLowerCase();
+  async block(userId: string): Promise<void> {
+    const normalizedUserId = userId.toLowerCase();
     return this.repository.manager.transaction(async (manager) => {
       const users = manager.getRepository(User);
       // Lock the same rows in ID order before either request can block an admin.
@@ -177,7 +179,10 @@ export class UserService {
         take: 2,
         lock: { mode: 'pessimistic_write' },
       });
-      if (admins.length === 1 && admins[0]?.id.toLowerCase() === userId) {
+      if (
+        admins.length === 1 &&
+        admins[0]?.id.toLowerCase() === normalizedUserId
+      ) {
         throw new ConflictException(
           'Cannot block the last active administrator',
         );
@@ -185,35 +190,35 @@ export class UserService {
 
       const target = await users.findOne({
         select: { id: true },
-        where: { id: userId, isActive: true },
+        where: { id: normalizedUserId, isActive: true },
         lock: { mode: 'pessimistic_write' },
       });
       if (
         target &&
-        (await manager.existsBy(Project, { owner: { id: userId } }))
+        (await manager.existsBy(Project, { owner: { id: normalizedUserId } }))
       ) {
         throw new ConflictException('Cannot block a project owner');
       }
 
       return changeActiveStatus(
         users,
-        userId,
+        normalizedUserId,
         { isActive: false, tokenVersion: () => 'token_version + 1' },
         'User',
       );
     });
   }
 
-  async restore(uuid: string): Promise<void> {
+  async unblock(userId: string): Promise<void> {
     return changeActiveStatus(
       this.repository,
-      uuid,
+      userId,
       { isActive: true },
       'User',
     );
   }
 
-  async findByEmail({ email, password }: LoginUserDto): Promise<User> {
+  async authenticate({ email, password }: UserCredentialsDto): Promise<User> {
     const user = await this.repository.findOne({
       where: { email: email, isActive: true },
       select: { id: true, password: true, tokenVersion: true },
@@ -241,10 +246,10 @@ export class UserService {
     });
   }
 
-  async comparePasswords(
-    userPassword: string,
-    currentPassword: string,
+  private async comparePasswords(
+    passwordHash: string,
+    password: string,
   ): Promise<boolean> {
-    return await bcrypt.compare(currentPassword, userPassword);
+    return await bcrypt.compare(password, passwordHash);
   }
 }

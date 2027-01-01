@@ -30,7 +30,10 @@ export class ProjectAccessGuard implements CanActivate {
     const { projectId } = params;
 
     await this.projectIdPipe.transform(projectId, { type: 'param' });
-    const project = await this.projectService.findEntity(user, projectId);
+    const project = await this.projectService.findAccessibleById(
+      user,
+      projectId,
+    );
     if (!project) {
       throw new HttpException('Project not found', HttpStatus.NOT_FOUND);
     }

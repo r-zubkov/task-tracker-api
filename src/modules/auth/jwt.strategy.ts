@@ -37,6 +37,6 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException('Invalid token');
     }
 
-    return this.authService.validateUser(payload.sub, payload.tokenVersion);
+    return this.authService.validateToken(payload.sub, payload.tokenVersion);
   }
 }

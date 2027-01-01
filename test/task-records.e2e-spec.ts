@@ -15,9 +15,9 @@ import { TaskService } from '../src/modules/task/task.service';
 import { TaskCommentController } from '../src/modules/task-comment/task-comment.controller';
 import { TaskComment } from '../src/modules/task-comment/task-comment.entity';
 import { TaskCommentService } from '../src/modules/task-comment/task-comment.service';
-import { TaskTimeController } from '../src/modules/task-time/task-time.controller';
-import { TaskTime } from '../src/modules/task-time/task-time.entity';
-import { TaskTimeService } from '../src/modules/task-time/task-time.service';
+import { TaskTimeEntryController } from '../src/modules/task-time-entry/task-time-entry.controller';
+import { TaskTimeEntry } from '../src/modules/task-time-entry/task-time-entry.entity';
+import { TaskTimeEntryService } from '../src/modules/task-time-entry/task-time-entry.service';
 import { User, UserRole } from '../src/modules/user/user.entity';
 
 describe.each([
@@ -32,9 +32,9 @@ describe.each([
   },
   {
     route: 'time-entries',
-    entity: TaskTime,
-    controller: TaskTimeController,
-    service: TaskTimeService,
+    entity: TaskTimeEntry,
+    controller: TaskTimeEntryController,
+    service: TaskTimeEntryService,
     create: { timeSpent: 30, date: '2026-11-29' },
     changes: {
       timeSpent: 45,
@@ -98,7 +98,7 @@ describe.each([
           {
             provide: ProjectService,
             useValue: {
-              findEntity: (_user: User, id: string) =>
+              findAccessibleById: (_user: User, id: string) =>
                 Promise.resolve(
                   [project, otherProject].find(
                     (project) => project.id === id,

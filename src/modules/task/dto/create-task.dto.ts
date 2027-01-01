@@ -11,7 +11,7 @@ import {
 } from 'class-validator';
 import { Expose } from 'class-transformer';
 import { IsDateTime } from '../../../core/decorators/date.decorator';
-import { PriorityType } from '../task.entity';
+import { TaskPriority } from '../task.entity';
 
 export class CreateTaskDto {
   @IsString()
@@ -19,8 +19,8 @@ export class CreateTaskDto {
   @Expose()
   declare readonly name: string;
 
-  @IsEnum(PriorityType)
-  declare readonly priority: PriorityType;
+  @IsEnum(TaskPriority)
+  declare readonly priority: TaskPriority;
 
   @IsInt()
   @IsPositive()

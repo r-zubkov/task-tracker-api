@@ -19,7 +19,7 @@ export class TaskComment {
   @Column('datetime', { precision: 3, name: 'created_at', nullable: false })
   declare createdAt: Date;
 
-  @ManyToOne(() => User, (user) => user.taskAuthor, { nullable: false })
+  @ManyToOne(() => User, (user) => user.authoredComments, { nullable: false })
   declare author: User;
 
   @ManyToOne(() => Task, (task) => task.taskComments, { nullable: false })

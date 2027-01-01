@@ -12,35 +12,37 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { ProjectAccessGuard } from '../../core/guards/project-access.guard';
-import { ParticipantService } from './participant.service';
+import { ProjectParticipantService } from './project-participant.service';
 import { Role } from '../../core/decorators/role.decorator';
 import { UserRole } from '../user/user.entity';
-import { ProjectParticipantsDto } from './dto/project-participants.dto';
+import { UpdateProjectParticipantsDto } from './dto/update-project-participants.dto';
 import type { ProjectRequest } from '../../core/interfaces/request.interface';
 
 @Controller('projects/:projectId/participants')
 @UseGuards(ProjectAccessGuard)
-export class ParticipantController {
-  constructor(private readonly participantService: ParticipantService) {}
+export class ProjectParticipantController {
+  constructor(
+    private readonly projectParticipantService: ProjectParticipantService,
+  ) {}
 
   @Get()
-  getAll(
+  list(
     @Req() request: ProjectRequest,
     @Query(new ValidationPipe({ transform: true, whitelist: true }))
     page: PageQueryDto,
   ) {
-    return this.participantService.getAll(request.project, page);
+    return this.projectParticipantService.list(request.project, page);
   }
 
   @Post()
   @HttpCode(204)
   @Role(UserRole.admin)
-  addParticipant(
-    @Body(new ValidationPipe()) projectParticipants: ProjectParticipantsDto,
+  addParticipants(
+    @Body(new ValidationPipe()) participants: UpdateProjectParticipantsDto,
     @Req() request: ProjectRequest,
   ) {
-    return this.participantService.addParticipants(
-      projectParticipants,
+    return this.projectParticipantService.addParticipants(
+      participants,
       request.project,
     );
   }
@@ -48,12 +50,12 @@ export class ParticipantController {
   @Delete()
   @HttpCode(204)
   @Role(UserRole.admin)
-  deleteParticipants(
-    @Body(new ValidationPipe()) projectParticipants: ProjectParticipantsDto,
+  removeParticipants(
+    @Body(new ValidationPipe()) participants: UpdateProjectParticipantsDto,
     @Req() request: ProjectRequest,
   ) {
-    return this.participantService.deleteParticipants(
-      projectParticipants,
+    return this.projectParticipantService.removeParticipants(
+      participants,
       request.project,
     );
   }

@@ -2,8 +2,8 @@ import { Column, Entity, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
 import { User } from '../user/user.entity';
 import { Task } from '../task/task.entity';
 
-@Entity()
-export class TaskTime {
+@Entity('task_time')
+export class TaskTimeEntry {
   @PrimaryGeneratedColumn('uuid')
   declare id: string;
 
@@ -22,7 +22,7 @@ export class TaskTime {
   @Column('datetime', { precision: 3, name: 'created_at', nullable: false })
   declare createdAt: Date;
 
-  @ManyToOne(() => User, (user) => user.taskAuthorTrackedTime, {
+  @ManyToOne(() => User, (user) => user.authoredTimeEntries, {
     nullable: false,
   })
   declare author: User;

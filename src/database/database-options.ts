@@ -2,10 +2,10 @@ import { readFileSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { extname, join } from 'node:path';
 import { DataSourceOptions } from 'typeorm';
-import { ProjectParticipant } from '../modules/participant/project-participant.entity';
+import { ProjectParticipant } from '../modules/project-participant/project-participant.entity';
 import { Project } from '../modules/project/project.entity';
 import { TaskComment } from '../modules/task-comment/task-comment.entity';
-import { TaskTime } from '../modules/task-time/task-time.entity';
+import { TaskTimeEntry } from '../modules/task-time-entry/task-time-entry.entity';
 import { Task } from '../modules/task/task.entity';
 import { User } from '../modules/user/user.entity';
 import { TimestampSubscriber } from './timestamp.subscriber';
@@ -44,7 +44,14 @@ export function createDatabaseOptions() {
     password: process.env.DATABASE_PASSWORD,
     database: process.env.DATABASE_NAME,
     logging: logging === 'all' ? 'all' : logging === 'true',
-    entities: [User, Project, ProjectParticipant, Task, TaskComment, TaskTime],
+    entities: [
+      User,
+      Project,
+      ProjectParticipant,
+      Task,
+      TaskComment,
+      TaskTimeEntry,
+    ],
     subscribers: [TimestampSubscriber],
     migrations: [join(__dirname, 'migrations', `*${extname(__filename)}`)],
     migrationsTransactionMode: 'each',

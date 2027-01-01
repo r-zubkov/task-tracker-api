@@ -1,7 +1,7 @@
 import { IsEnum } from 'class-validator';
-import { TaskStatusType } from '../task.entity';
+import { TaskStatus } from '../task.entity';
 
 export class UpdateTaskStatusDto {
-  @IsEnum(TaskStatusType)
-  declare readonly newStatus: TaskStatusType;
+  @IsEnum(TaskStatus)
+  declare readonly newStatus: TaskStatus;
 }

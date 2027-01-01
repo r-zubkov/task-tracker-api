@@ -25,58 +25,58 @@ export class UserController {
 
   @Get()
   @Role(UserRole.admin)
-  getAll(
+  list(
     @Req() request: AuthenticatedRequest,
     @Query(new ValidationPipe({ transform: true, whitelist: true }))
     page: PageQueryDto,
   ) {
-    return this.userService.getAll(request.user, page);
+    return this.userService.list(request.user, page);
   }
 
-  @Get(':uuid')
-  get(
+  @Get(':userId')
+  getById(
     @Req() request: AuthenticatedRequest,
-    @Param('uuid', ParseUUIDPipe) uuid: string,
+    @Param('userId', ParseUUIDPipe) userId: string,
   ) {
-    return this.userService.get(request.user, uuid);
+    return this.userService.getById(request.user, userId);
   }
 
-  @Get(':uuid/tracked-time')
+  @Get(':userId/tracked-time')
   getTrackedTime(
     @Req() request: AuthenticatedRequest,
-    @Param('uuid', ParseUUIDPipe) uuid: string,
+    @Param('userId', ParseUUIDPipe) userId: string,
   ) {
-    return this.userService.getTrackedTime(request.user, uuid);
+    return this.userService.getTrackedTime(request.user, userId);
   }
 
-  @Patch(':uuid')
+  @Patch(':userId')
   @HttpCode(204)
   update(
     @Req() { user: actor }: AuthenticatedRequest,
     @Body(new ValidationPipe()) user: UpdateUserDto,
-    @Param('uuid', ParseUUIDPipe) uuid: string,
+    @Param('userId', ParseUUIDPipe) userId: string,
   ) {
-    return this.userService.update(actor, user, uuid);
+    return this.userService.update(actor, user, userId);
   }
 
-  @Post(':uuid/promote')
+  @Post(':userId/promote')
   @HttpCode(204)
   @Role(UserRole.admin)
-  promote(@Param('uuid', ParseUUIDPipe) uuid: string) {
-    return this.userService.promote(uuid);
+  promote(@Param('userId', ParseUUIDPipe) userId: string) {
+    return this.userService.promote(userId);
   }
 
-  @Delete(':uuid')
+  @Delete(':userId')
   @HttpCode(204)
   @Role(UserRole.admin)
-  block(@Param('uuid', ParseUUIDPipe) uuid: string) {
-    return this.userService.delete(uuid);
+  block(@Param('userId', ParseUUIDPipe) userId: string) {
+    return this.userService.block(userId);
   }
 
-  @Post(':uuid/activate')
+  @Post(':userId/activate')
   @HttpCode(204)
   @Role(UserRole.admin)
-  unblock(@Param('uuid', ParseUUIDPipe) uuid: string) {
-    return this.userService.restore(uuid);
+  unblock(@Param('userId', ParseUUIDPipe) userId: string) {
+    return this.userService.unblock(userId);
   }
 }

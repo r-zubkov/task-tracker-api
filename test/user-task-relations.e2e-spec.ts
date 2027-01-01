@@ -1,6 +1,8 @@
 import { strict as assert } from 'node:assert';
 import { DataSource } from 'typeorm';
 import { createDatabaseOptions } from '../src/database/database-options';
+import { TaskComment } from '../src/modules/task-comment/task-comment.entity';
+import { TaskTimeEntry } from '../src/modules/task-time-entry/task-time-entry.entity';
 import { User } from '../src/modules/user/user.entity';
 
 class UserTaskTestDataSource extends DataSource {
@@ -19,7 +21,7 @@ const { DatabaseSync } = jest.requireActual<{
 }>('node:sqlite');
 
 describe('User task relations', () => {
-  it('loads separate collections for authored and assigned tasks', async () => {
+  it('keeps authored tasks, comments and time entries separate from assignments', async () => {
     const options = createDatabaseOptions();
     assert(options.type === 'mysql');
     const dataSource = new UserTaskTestDataSource({
@@ -28,6 +30,16 @@ describe('User task relations', () => {
       migrations: [],
     });
     await dataSource.buildMetadatas();
+    const userMetadata = dataSource.getMetadata(User);
+    for (const entity of [TaskComment, TaskTimeEntry]) {
+      const author = dataSource
+        .getMetadata(entity)
+        .findRelationWithPropertyPath('author');
+      expect(author?.inverseRelation?.entityMetadata).toBe(userMetadata);
+      expect(author?.inverseRelation?.inverseEntityMetadata.target).toBe(
+        entity,
+      );
+    }
     const db = new DatabaseSync(':memory:');
 
     try {
@@ -55,14 +67,14 @@ describe('User task relations', () => {
       const user = await queryRunner.manager
         .getRepository(User)
         .createQueryBuilder('user')
-        .leftJoin('user.taskAuthor', 'authored')
-        .leftJoin('user.taskAssignee', 'assigned')
+        .leftJoin('user.authoredTasks', 'authored')
+        .leftJoin('user.assignedTasks', 'assigned')
         .select(['user.id', 'authored.id', 'assigned.id'])
         .where('user.id = :id', { id: 'alice' })
         .getOneOrFail();
 
-      expect(user.taskAuthor.map((task) => task.id)).toEqual(['authored']);
-      expect(user.taskAssignee.map((task) => task.id)).toEqual(['assigned']);
+      expect(user.authoredTasks.map((task) => task.id)).toEqual(['authored']);
+      expect(user.assignedTasks.map((task) => task.id)).toEqual(['assigned']);
     } finally {
       db.close();
     }

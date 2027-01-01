@@ -10,7 +10,7 @@ import {
 import { Expose } from 'class-transformer';
 import { IsDate } from '../../../core/decorators/date.decorator';
 
-export class UpdateTaskTimeDto {
+export class UpdateTaskTimeEntryDto {
   @IsDate()
   @Expose()
   @IsOptional()
