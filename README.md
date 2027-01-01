@@ -11,6 +11,7 @@ A REST API for teams to manage projects, assign tasks, and track time.
 - Review a team member’s time entries across projects.
 
 See the [API reference](docs/api.md) for permissions, request examples, and responses.
+To try requests in [Swagger UI](http://localhost:3000/docs), start the API with `npm run start:dev:swagger`.
 
 ## Tech stack
 

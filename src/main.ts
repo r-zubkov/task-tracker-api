@@ -1,5 +1,6 @@
 import { NestFactory, Reflector } from '@nestjs/core';
 import { AppModule } from './app.module';
+import { setupSwagger } from './openapi/swagger';
 import {
   ClassSerializerInterceptor,
   Logger,
@@ -19,6 +20,7 @@ async function bootstrap() {
   // init global serialization for entity transformations
   app.useGlobalInterceptors(new ClassSerializerInterceptor(app.get(Reflector)));
 
+  setupSwagger(app);
   await app.listen(3000);
 }
 bootstrap().catch((error: unknown) => {

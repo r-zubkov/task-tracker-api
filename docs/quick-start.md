@@ -61,6 +61,8 @@ npm run start:dev
 
 When the terminal shows `Nest application successfully started`, the API is ready at `http://localhost:3000`.
 
+To enable [Swagger UI](api.md#swagger-ui), use `npm run start:dev:swagger` in place of `npm run start:dev`.
+
 Leave the server running and [sign in](api.md#first-requests) in a second terminal.
 An empty project list is expected for a new account.
 
@@ -132,6 +134,8 @@ node node_modules/typeorm/cli.js migration:run -d dist/database/data-source.js
 node dist/database/create-admin.js
 npm run start:prod
 ```
+
+Swagger UI and the OpenAPI JSON endpoint are disabled by default. To enable them for a specific run, pass `--swagger` to the application with `npm run start:prod -- --swagger`.
 
 ## Docker Compose on one host
 

@@ -2,6 +2,14 @@
 
 [First requests](#first-requests) · [Responses](#responses) · [Errors](#errors) · [Authentication](#authentication) · [Users](#users) · [Projects](#projects) · [Participants](#project-participants) · [Tasks](#tasks) · [Comments](#task-comments) · [Time entries](#task-time-entries)
 
+## Swagger UI
+
+Start the API with `npm run start:dev:swagger` to enable the documentation. This command runs the API in watch mode with the `--swagger` flag. Without the flag, both documentation routes return `404`.
+
+Open [Swagger UI](http://localhost:3000/docs) with the API running locally. Expand `POST /auth/sign-in`, select **Try it out**, enter your credentials, and select **Execute**. Copy the `accessToken` value into **Authorize**. Swagger UI adds the `Bearer` prefix to protected requests.
+
+Import the [OpenAPI JSON document](http://localhost:3000/docs-json) into an API client to use the same request and response schemas.
+
 ## Request conventions
 
 - The local base URL is `http://localhost:3000`. Send JSON bodies with `Content-Type: application/json`. The server strips fields outside the request DTO.

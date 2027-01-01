@@ -1,4 +1,19 @@
 import {
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiForbiddenResponse,
+  ApiNoContentResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
+import {
+  ApiAuthenticated,
+  ApiId,
+  ApiScopedResource,
+} from '../../openapi/api.decorators';
+import { page, ref } from '../../openapi/response-schemas';
+import {
   Body,
   Controller,
   Get,
@@ -19,11 +34,18 @@ import { ProjectAccessGuard } from '../../core/guards/project-access.guard';
 import type { ProjectRequest } from '../../core/interfaces/request.interface';
 import { PageQueryDto } from '../../shared/dto/page-query.dto';
 
+@ApiTags('Task time entries')
+@ApiAuthenticated()
+@ApiScopedResource()
+@ApiId('taskId')
 @Controller('projects/:projectId/tasks/:taskId/time-entries')
 @UseGuards(ProjectAccessGuard)
 export class TaskTimeEntryController {
   constructor(private readonly taskTimeEntryService: TaskTimeEntryService) {}
 
+  @ApiOperation({ summary: 'Read a time entry' })
+  @ApiId('timeEntryId')
+  @ApiOkResponse({ description: 'The time entry.', schema: ref('TimeEntry') })
   @Get(':timeEntryId')
   getById(
     @Req() { project }: ProjectRequest,
@@ -33,6 +55,11 @@ export class TaskTimeEntryController {
     return this.taskTimeEntryService.getById(project.id, taskId, timeEntryId);
   }
 
+  @ApiOperation({ summary: 'List time entries' })
+  @ApiOkResponse({
+    description: 'Page of time entries.',
+    schema: page('TimeEntry'),
+  })
   @Get()
   list(
     @Req() { project }: ProjectRequest,
@@ -43,6 +70,15 @@ export class TaskTimeEntryController {
     return this.taskTimeEntryService.list(project.id, taskId, page);
   }
 
+  @ApiOperation({ summary: 'Log time' })
+  @ApiCreatedResponse({
+    description: 'ID of the new record.',
+    schema: ref('CreatedId'),
+  })
+  @ApiConflictResponse({
+    description: 'Database conflict.',
+    schema: ref('ApiError'),
+  })
   @Post()
   create(
     @Req() { project, user }: ProjectRequest,
@@ -58,6 +94,17 @@ export class TaskTimeEntryController {
     );
   }
 
+  @ApiOperation({
+    summary: 'Edit a time entry',
+    description:
+      'Only the author may edit an entry, including when the caller is an administrator.',
+  })
+  @ApiId('timeEntryId')
+  @ApiNoContentResponse({ description: 'Success.' })
+  @ApiForbiddenResponse({
+    description: 'Time entry author required.',
+    schema: ref('ApiError'),
+  })
   @Put(':timeEntryId')
   @HttpCode(204)
   update(

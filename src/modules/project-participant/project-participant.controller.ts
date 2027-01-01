@@ -1,3 +1,16 @@
+import {
+  ApiConflictResponse,
+  ApiForbiddenResponse,
+  ApiNoContentResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
+import {
+  ApiAuthenticated,
+  ApiScopedResource,
+} from '../../openapi/api.decorators';
+import { page, ref } from '../../openapi/response-schemas';
 import { PageQueryDto } from '../../shared/dto/page-query.dto';
 import {
   Body,
@@ -18,6 +31,9 @@ import { UserRole } from '../user/user.entity';
 import { UpdateProjectParticipantsDto } from './dto/update-project-participants.dto';
 import type { ProjectRequest } from '../../core/interfaces/request.interface';
 
+@ApiTags('Project participants')
+@ApiAuthenticated()
+@ApiScopedResource()
 @Controller('projects/:projectId/participants')
 @UseGuards(ProjectAccessGuard)
 export class ProjectParticipantController {
@@ -25,6 +41,14 @@ export class ProjectParticipantController {
     private readonly projectParticipantService: ProjectParticipantService,
   ) {}
 
+  @ApiOperation({
+    summary: 'List active participants',
+    description: 'Only active accounts with active membership are included.',
+  })
+  @ApiOkResponse({
+    description: 'Page of active participants.',
+    schema: page('UserSummary'),
+  })
   @Get()
   list(
     @Req() request: ProjectRequest,
@@ -34,6 +58,20 @@ export class ProjectParticipantController {
     return this.projectParticipantService.list(request.project, page);
   }
 
+  @ApiOperation({
+    summary: 'Add or restore memberships',
+    description:
+      'Administrator only. Every account must be active. The batch is atomic.',
+  })
+  @ApiNoContentResponse({ description: 'Success.' })
+  @ApiForbiddenResponse({
+    description: 'Administrator required.',
+    schema: ref('ApiError'),
+  })
+  @ApiConflictResponse({
+    description: 'Database conflict.',
+    schema: ref('ApiError'),
+  })
   @Post()
   @HttpCode(204)
   @Role(UserRole.admin)
@@ -47,6 +85,20 @@ export class ProjectParticipantController {
     );
   }
 
+  @ApiOperation({
+    summary: 'Revoke memberships',
+    description:
+      'Administrator only. The batch is atomic. Blocked users can be removed.',
+  })
+  @ApiNoContentResponse({ description: 'Success.' })
+  @ApiForbiddenResponse({
+    description: 'Administrator required.',
+    schema: ref('ApiError'),
+  })
+  @ApiConflictResponse({
+    description: 'Cannot remove the project owner.',
+    schema: ref('ApiError'),
+  })
   @Delete()
   @HttpCode(204)
   @Role(UserRole.admin)

@@ -1,4 +1,19 @@
 import {
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiForbiddenResponse,
+  ApiNoContentResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
+import {
+  ApiAuthenticated,
+  ApiId,
+  ApiScopedResource,
+} from '../../openapi/api.decorators';
+import { page, ref } from '../../openapi/response-schemas';
+import {
   Body,
   Controller,
   Get,
@@ -19,11 +34,18 @@ import { ProjectAccessGuard } from '../../core/guards/project-access.guard';
 import type { ProjectRequest } from '../../core/interfaces/request.interface';
 import { PageQueryDto } from '../../shared/dto/page-query.dto';
 
+@ApiTags('Task comments')
+@ApiAuthenticated()
+@ApiScopedResource()
+@ApiId('taskId')
 @Controller('projects/:projectId/tasks/:taskId/comments')
 @UseGuards(ProjectAccessGuard)
 export class TaskCommentController {
   constructor(private readonly taskCommentService: TaskCommentService) {}
 
+  @ApiOperation({ summary: 'Read a comment' })
+  @ApiId('commentId')
+  @ApiOkResponse({ description: 'The comment.', schema: ref('Comment') })
   @Get(':commentId')
   getById(
     @Req() { project }: ProjectRequest,
@@ -33,6 +55,11 @@ export class TaskCommentController {
     return this.taskCommentService.getById(project.id, taskId, commentId);
   }
 
+  @ApiOperation({ summary: 'List task comments' })
+  @ApiOkResponse({
+    description: 'Page of task comments.',
+    schema: page('Comment'),
+  })
   @Get()
   list(
     @Req() { project }: ProjectRequest,
@@ -43,6 +70,15 @@ export class TaskCommentController {
     return this.taskCommentService.list(project.id, taskId, page);
   }
 
+  @ApiOperation({ summary: 'Add a comment' })
+  @ApiCreatedResponse({
+    description: 'ID of the new record.',
+    schema: ref('CreatedId'),
+  })
+  @ApiConflictResponse({
+    description: 'Database conflict.',
+    schema: ref('ApiError'),
+  })
   @Post()
   create(
     @Req() { project, user }: ProjectRequest,
@@ -58,6 +94,16 @@ export class TaskCommentController {
     );
   }
 
+  @ApiOperation({
+    summary: 'Edit a comment',
+    description: 'Comment author or administrator.',
+  })
+  @ApiId('commentId')
+  @ApiNoContentResponse({ description: 'Success.' })
+  @ApiForbiddenResponse({
+    description: 'Comment author or administrator required.',
+    schema: ref('ApiError'),
+  })
   @Put(':commentId')
   @HttpCode(204)
   update(
