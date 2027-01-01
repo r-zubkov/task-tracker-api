@@ -2,6 +2,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   JoinColumn,
   ManyToOne,
   OneToMany,
@@ -13,6 +14,7 @@ import { Task } from '../task/task.entity';
 import { ProjectParticipant } from '../project-participant/project-participant.entity';
 
 @Entity()
+@Index('IDX_project_created_id', { synchronize: false })
 export class Project {
   @PrimaryGeneratedColumn('uuid')
   declare id: string;

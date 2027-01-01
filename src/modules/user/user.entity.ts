@@ -2,6 +2,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   OneToMany,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
@@ -19,6 +20,7 @@ export enum UserRole {
 }
 
 @Entity()
+@Index('IDX_user_created_id', { synchronize: false })
 export class User {
   @PrimaryGeneratedColumn('uuid')
   declare id: string;

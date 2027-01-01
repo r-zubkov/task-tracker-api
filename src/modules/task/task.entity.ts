@@ -31,6 +31,18 @@ export const closedTaskStatuses = [TaskStatus.completed, TaskStatus.rejected];
 
 @Entity()
 @Index('IDX_task_project_created_id', ['project', 'createdAt', 'id'])
+@Index('IDX_task_project_status_created_id', [
+  'project',
+  'status',
+  'createdAt',
+  'id',
+])
+@Index('IDX_task_project_priority_created_id', [
+  'project',
+  'priority',
+  'createdAt',
+  'id',
+])
 @Index('IDX_task_project_assignee_created_id', [
   'project',
   'assignee',

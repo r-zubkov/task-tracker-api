@@ -22,6 +22,7 @@ export class Baseline1795985097214 implements MigrationInterface {
         \`created\` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
         \`updated\` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
         UNIQUE INDEX \`IDX_e12875dfb3b1d92d7d7c5377e2\` (\`email\`),
+        INDEX \`IDX_user_created_id\` (\`created\` DESC, \`id\` ASC),
         PRIMARY KEY (\`id\`)
       ) ENGINE=InnoDB
     `);
@@ -35,6 +36,7 @@ export class Baseline1795985097214 implements MigrationInterface {
         \`created\` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
         \`updated\` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
         \`owner_id\` varchar(36) NOT NULL,
+        INDEX \`IDX_project_created_id\` (\`created\` DESC, \`id\` ASC),
         PRIMARY KEY (\`id\`),
         CONSTRAINT \`FK_d40afe32d1d771bea7a5f468185\` FOREIGN KEY (\`owner_id\`) REFERENCES \`user\`(\`id\`) ON DELETE NO ACTION ON UPDATE NO ACTION
       ) ENGINE=InnoDB
@@ -73,6 +75,8 @@ export class Baseline1795985097214 implements MigrationInterface {
         PRIMARY KEY (\`id\`),
         INDEX \`IDX_task_project_created_id\` (\`projectId\`, \`created_at\`, \`id\`),
         INDEX \`IDX_task_project_assignee_created_id\` (\`projectId\`, \`assigneeId\`, \`created_at\`, \`id\`),
+        INDEX \`IDX_task_project_status_created_id\` (\`projectId\`, \`status\`, \`created_at\`, \`id\`),
+        INDEX \`IDX_task_project_priority_created_id\` (\`projectId\`, \`priority\`, \`created_at\`, \`id\`),
         CONSTRAINT \`FK_3797a20ef5553ae87af126bc2fe\` FOREIGN KEY (\`projectId\`) REFERENCES \`project\`(\`id\`) ON DELETE NO ACTION ON UPDATE NO ACTION,
         CONSTRAINT \`FK_7384988f7eeb777e44802a0baca\` FOREIGN KEY (\`assigneeId\`) REFERENCES \`user\`(\`id\`) ON DELETE NO ACTION ON UPDATE NO ACTION,
         CONSTRAINT \`FK_30cb9d78297c1f2a2e07df1a616\` FOREIGN KEY (\`authorId\`) REFERENCES \`user\`(\`id\`) ON DELETE NO ACTION ON UPDATE NO ACTION
