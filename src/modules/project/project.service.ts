@@ -1,5 +1,10 @@
 import type { PageQueryDto } from '../../shared/dto/page-query.dto';
-import { Page } from '../../shared/helpers/page.helper';
+import { createdId } from '../../shared/helpers/created-id.helper';
+import { Page, pageByCreationDate } from '../../shared/helpers/page.helper';
+import {
+  changeActiveStatus,
+  updateById,
+} from '../../shared/helpers/update.helper';
 import {
   BadRequestException,
   ForbiddenException,
@@ -14,56 +19,30 @@ import { ProjectParticipant } from '../participant/project-participant.entity';
 import { userSummarySelect } from '../user/user-summary';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
-import { CrudService } from '../../core/services/crud.service';
-import { CrudInterface } from '../../core/interfaces/crud.interface';
 
 @Injectable()
-export class ProjectService
-  extends CrudService<Project>
-  implements
-    CrudInterface<
-      Project,
-      [project: CreateProjectDto, author: User],
-      UpdateProjectDto
-    >
-{
-  protected entityAlias = 'project';
-
+export class ProjectService {
   constructor(
     @InjectRepository(Project)
-    repository: Repository<Project>,
-  ) {
-    super(repository);
-  }
+    private readonly repository: Repository<Project>,
+  ) {}
 
-  protected buildEntityReadQuery(
-    user: User,
-    uuid?: string,
-  ): SelectQueryBuilder<Project> {
-    const query = this.buildProjectAccessQuery(user);
-
-    if (uuid) {
-      query.andWhere(`${this.entityAlias}.id = :id`, { id: uuid });
-    }
-
-    return query
-      .leftJoin(`${this.entityAlias}.owner`, 'owner')
+  private buildProjectReadQuery(user: User): SelectQueryBuilder<Project> {
+    return this.buildProjectAccessQuery(user)
+      .leftJoin('project.owner', 'owner')
       .addSelect(
         Object.keys(userSummarySelect).map((field) => `owner.${field}`),
       );
   }
 
   buildProjectAccessQuery(user: User): SelectQueryBuilder<Project> {
-    const query = this.repository.createQueryBuilder(this.entityAlias);
+    const query = this.repository.createQueryBuilder('project');
 
     if (!user.isAdmin) {
       query
-        .innerJoin(
-          `${this.entityAlias}.projectParticipants`,
-          'projectParticipant',
-        )
+        .innerJoin('project.projectParticipants', 'projectParticipant')
         .innerJoin('projectParticipant.user', 'participantUser')
-        .andWhere(`${this.entityAlias}.isActive = :isActive`, {
+        .andWhere('project.isActive = :isActive', {
           isActive: true,
         })
         .andWhere('projectParticipant.userId = :userId', { userId: user.id })
@@ -75,15 +54,21 @@ export class ProjectService
   }
 
   async getAll(user: User, page: PageQueryDto): Promise<Page<Project>> {
-    return this.getEntityList(user, page);
+    return pageByCreationDate(this.buildProjectReadQuery(user), page);
   }
 
   async get(user: User, uuid: string): Promise<Project> {
-    return this.getEntity(user, uuid);
+    const project = await this.findEntity(user, uuid);
+    if (!project) {
+      throw new NotFoundException('Entity not found');
+    }
+    return project;
   }
 
   async findEntity(user: User, uuid: string): Promise<Project | null> {
-    return await this.buildEntityReadQuery(user, uuid).getOne();
+    return this.buildProjectReadQuery(user)
+      .andWhere('project.id = :id', { id: uuid })
+      .getOne();
   }
 
   async create(
@@ -99,10 +84,10 @@ export class ProjectService
       if (!owner) {
         throw new ForbiddenException();
       }
-      return this.createEntity(
-        { ...project, owner },
-        manager.getRepository(Project),
-      );
+      const result = await manager
+        .getRepository(Project)
+        .insert({ ...project, owner });
+      return createdId(result.identifiers[0]?.id);
     });
   }
 
@@ -137,14 +122,24 @@ export class ProjectService
   }
 
   async update(project: UpdateProjectDto, projectUUID: string): Promise<void> {
-    return this.updateEntity(project, projectUUID);
+    return updateById(this.repository, projectUUID, project);
   }
 
   async delete(uuid: string): Promise<void> {
-    return this.updateStatus(uuid, { isActive: false }, 'Project');
+    return changeActiveStatus(
+      this.repository,
+      uuid,
+      { isActive: false },
+      'Project',
+    );
   }
 
   async restore(uuid: string): Promise<void> {
-    return this.updateStatus(uuid, { isActive: true }, 'Project');
+    return changeActiveStatus(
+      this.repository,
+      uuid,
+      { isActive: true },
+      'Project',
+    );
   }
 }

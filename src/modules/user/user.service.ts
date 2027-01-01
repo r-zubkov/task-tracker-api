@@ -1,5 +1,10 @@
 import type { PageQueryDto } from '../../shared/dto/page-query.dto';
-import { Page } from '../../shared/helpers/page.helper';
+import { createdId } from '../../shared/helpers/created-id.helper';
+import { Page, pageByCreationDate } from '../../shared/helpers/page.helper';
+import {
+  changeActiveStatus,
+  updateById,
+} from '../../shared/helpers/update.helper';
 import {
   ConflictException,
   ForbiddenException,
@@ -15,7 +20,6 @@ import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { LoginUserDto } from './dto/login-user.dto';
 import * as bcrypt from 'bcryptjs';
-import { CrudService } from '../../core/services/crud.service';
 import { ProjectService } from '../project/project.service';
 import { Project } from '../project/project.entity';
 import { Task } from '../task/task.entity';
@@ -25,56 +29,44 @@ import { userSummarySelect } from './user-summary';
 type HistoricalTime = Pick<TaskTime, 'date' | 'timeSpent'>;
 
 @Injectable()
-export class UserService extends CrudService<User> {
-  protected entityAlias = 'user';
-
+export class UserService {
   constructor(
     @InjectRepository(User)
-    repository: Repository<User>,
+    private readonly repository: Repository<User>,
     @InjectRepository(Task)
     private readonly taskRepository: Repository<Task>,
     private readonly projectService: ProjectService,
-  ) {
-    super(repository);
-  }
+  ) {}
 
-  protected buildEntityReadQuery(
-    user: User,
-    uuid?: string,
-  ): SelectQueryBuilder<User> {
-    const query = this.repository.createQueryBuilder(this.entityAlias);
-
-    if (uuid) {
-      query.where(`${this.entityAlias}.id = :id`, { id: uuid });
-    }
-
-    // for non-admin, return only the active user
+  private buildUserReadQuery(user: User): SelectQueryBuilder<User> {
+    const query = this.repository.createQueryBuilder('user');
     if (!user.isAdmin) {
-      query.andWhere(`${this.entityAlias}.isActive = :isActive`, {
-        isActive: true,
-      });
+      query.andWhere('user.isActive = :isActive', { isActive: true });
     }
-
-    if (uuid && user.isAdmin) {
-      query
-        .leftJoinAndSelect(`${this.entityAlias}.projectOwner`, 'projectOwner')
-        .leftJoinAndSelect(
-          `${this.entityAlias}.projectParticipants`,
-          'projectParticipant',
-        );
-    }
-
     return query;
   }
 
   async getAll(user: User, page: PageQueryDto): Promise<Page<User>> {
-    return this.getEntityList(user, page);
+    return pageByCreationDate(this.buildUserReadQuery(user), page);
   }
 
   async get(user: User, uuid: string): Promise<User> {
     const userId = uuid.toLowerCase();
     this.assertCanReadUserData(user, userId);
-    return this.getEntity(user, userId);
+    const query = this.buildUserReadQuery(user).andWhere('user.id = :id', {
+      id: userId,
+    });
+    if (user.isAdmin) {
+      query
+        .leftJoinAndSelect('user.projectOwner', 'projectOwner')
+        .leftJoinAndSelect('user.projectParticipants', 'projectParticipant');
+    }
+
+    const profile = await query.getOne();
+    if (!profile) {
+      throw new NotFoundException('Entity not found');
+    }
+    return profile;
   }
 
   async getTrackedTime(
@@ -135,7 +127,8 @@ export class UserService extends CrudService<User> {
   }
 
   async create(user: CreateUserDto): Promise<{ id: string }> {
-    return this.createEntity(user);
+    const result = await this.repository.insert(user);
+    return createdId(result.identifiers[0]?.id);
   }
 
   async update(
@@ -148,7 +141,7 @@ export class UserService extends CrudService<User> {
       throw new ForbiddenException();
     }
 
-    return this.updateEntity(user, userId);
+    return updateById(this.repository, userId, user);
   }
 
   async promote(uuid: string): Promise<void> {
@@ -202,17 +195,22 @@ export class UserService extends CrudService<User> {
         throw new ConflictException('Cannot block a project owner');
       }
 
-      return this.updateStatus(
+      return changeActiveStatus(
+        users,
         userId,
         { isActive: false, tokenVersion: () => 'token_version + 1' },
         'User',
-        users,
       );
     });
   }
 
   async restore(uuid: string): Promise<void> {
-    return this.updateStatus(uuid, { isActive: true }, 'User');
+    return changeActiveStatus(
+      this.repository,
+      uuid,
+      { isActive: true },
+      'User',
+    );
   }
 
   async findByEmail({ email, password }: LoginUserDto): Promise<User> {

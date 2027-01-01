@@ -315,6 +315,33 @@ describe('Project access (e2e)', () => {
     });
   });
 
+  it('orders users and projects by newest creation date and breaks ties by ID', async () => {
+    currentUser = admin;
+    const server = request(app.getHttpServer());
+    const created = '2025-01-02T00:00:00.000Z';
+    db.prepare('UPDATE user SET created = ? WHERE id IN (?, ?)').run(
+      created,
+      member.id,
+      admin.id,
+    );
+    db.prepare('UPDATE project SET created = ? WHERE id IN (?, ?)').run(
+      created,
+      memberProject,
+      otherProject,
+    );
+
+    for (const [url, ids] of [
+      ['/users', [member.id, admin.id]],
+      ['/projects', [memberProject, otherProject]],
+    ] as const) {
+      const response = await server.get(url).query({ limit: 2 }).expect(200);
+      expect(response.body).toMatchObject({
+        items: [...ids].sort().map((id) => ({ id })),
+        nextOffset: 2,
+      });
+    }
+  });
+
   it('paginates visible projects and active participants and validates page limits', async () => {
     const server = request(app.getHttpServer());
     const url = `/projects/${memberProject}/participants`;
@@ -1067,15 +1094,20 @@ describe('Project access (e2e)', () => {
     currentUser = admin;
     const server = request(app.getHttpServer());
     const missingId = randomUUID();
+    const missing = {
+      statusCode: 404,
+      message: 'Entity not found',
+      error: 'Not Found',
+    };
 
     await server
       .patch(`/users/${missingId}`)
       .send({ firstName: 'First', lastName: 'Last' })
-      .expect(404);
+      .expect(404, missing);
     await server
       .patch(`/projects/${missingId}`)
       .send({ name: 'New name' })
-      .expect(404);
+      .expect(404, missing);
 
     await server
       .patch(`/projects/${otherProject}`)
@@ -1095,7 +1127,10 @@ describe('Project access (e2e)', () => {
     await server.patch(url).send({ description }).expect(204, '');
     await server.patch(url).send({ name: null }).expect(400);
     await server.patch(url).send({ description: '' }).expect(400);
-    await server.patch(url).send({}).expect(400);
+    await server.patch(url).send({}).expect(400, {
+      statusCode: 400,
+      message: 'No fields to update',
+    });
 
     const project = await server.get(url).expect(200);
     expect(project.body).toMatchObject({
@@ -1110,13 +1145,22 @@ describe('Project access (e2e)', () => {
     const server = request(app.getHttpServer());
     const missingId = randomUUID();
 
-    await server.delete(`/users/${missingId}`).expect(404);
+    const invalid = { statusCode: 400, message: 'Invalid request' };
+    await server.delete(`/users/${missingId}`).expect(404, {
+      statusCode: 404,
+      message: 'User not found',
+      error: 'Not Found',
+    });
     await server.post(`/users/${missingId}/activate`).expect(404);
-    await server.post(`/projects/${missingId}/suspend`).expect(404);
+    await server.post(`/projects/${missingId}/suspend`).expect(404, {
+      statusCode: 404,
+      message: 'Project not found',
+      error: 'Not Found',
+    });
     await server.post(`/projects/${missingId}/activate`).expect(404);
 
     await server.delete(`/users/${otherMember.id}`).expect(204, '');
-    await server.delete(`/users/${otherMember.id}`).expect(400);
+    await server.delete(`/users/${otherMember.id}`).expect(400, invalid);
     await server.post(`/users/${otherMember.id}/activate`).expect(204, '');
     expect(
       db
@@ -1125,7 +1169,7 @@ describe('Project access (e2e)', () => {
     ).toEqual([{ is_active: 1, token_version: 1 }]);
 
     await server.post(`/projects/${otherProject}/suspend`).expect(204, '');
-    await server.post(`/projects/${otherProject}/suspend`).expect(400);
+    await server.post(`/projects/${otherProject}/suspend`).expect(400, invalid);
     await server.post(`/projects/${otherProject}/activate`).expect(204, '');
   });
 

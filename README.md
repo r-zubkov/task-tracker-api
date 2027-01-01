@@ -95,11 +95,11 @@ deployment with MySQL, see [Docker Compose](docs/quick-start.md#docker-compose-o
 
 ```text
 src/
-  core/       Shared guards, decorators, and services
+  core/       Shared guards, decorators, request types, and exception filters
   database/   MySQL configuration and migrations
   env/        Local configuration templates
   modules/    Authentication, users, projects, participants, tasks, comments, and time entries
-  shared/     Date and response helpers
+  shared/     Pagination, generated ID, and record update helpers
   main.ts     Application entry point
 test/         HTTP and integration tests
 docs/         Setup guide and API reference
