@@ -72,6 +72,7 @@ describe('Project access (e2e)', () => {
   const visibleTime = randomUUID();
   const visibleComment = randomUUID();
   const phone = '+79991234567';
+  const rowCounts: number[] = [];
 
   beforeAll(async () => {
     db.exec(`
@@ -226,6 +227,7 @@ describe('Project access (e2e)', () => {
           return Promise.resolve({ affected: changes });
         }
         const rows = statement.all(...values);
+        rowCounts.push(rows.length);
         return Promise.resolve({ raw: rows, records: rows });
       });
 
@@ -340,6 +342,70 @@ describe('Project access (e2e)', () => {
       nextOffset: null,
     });
   });
+
+  it.each([
+    [0, 0],
+    [1, 10],
+    [100, 100],
+  ])(
+    'loads %i comments and %i time entries without multiplying rows',
+    async (comments, entries) => {
+      const taskId = randomUUID();
+      const url = `/projects/${memberProject}/tasks/${taskId}`;
+      const insertComment = db.prepare(
+        'INSERT INTO task_comment (id, taskId, authorId) VALUES (?, ?, ?)',
+      );
+      const insertTime = db.prepare(
+        'INSERT INTO task_time (id, taskId, authorId, time_spent) VALUES (?, ?, ?, 15)',
+      );
+      db.exec('BEGIN');
+      try {
+        db.prepare(
+          'INSERT INTO task (id, projectId, authorId, assigneeId) VALUES (?, ?, ?, ?)',
+        ).run(taskId, memberProject, admin.id, assignee.id);
+        const authors = Array.from({ length: entries }, () => {
+          const authorId = randomUUID();
+          db.prepare(
+            "INSERT INTO user (id, first_name, last_name) VALUES (?, 'Ada', 'Lovelace')",
+          ).run(authorId);
+          return { id: authorId, firstName: 'Ada', lastName: 'Lovelace' };
+        });
+        const expectedComments = authors.slice(0, comments).map((author) => {
+          const id = randomUUID();
+          insertComment.run(id, taskId, author.id);
+          return { id, author };
+        });
+        const expectedEntries = authors.map((author) => {
+          const id = randomUUID();
+          insertTime.run(id, taskId, author.id);
+          return { id, author };
+        });
+
+        rowCounts.length = 0;
+        const response = await request(app.getHttpServer())
+          .get(url)
+          .expect(200);
+        expect(rowCounts).toEqual([1, 1, 1, comments, entries]);
+        const body: unknown = response.body;
+        assert(body && typeof body === 'object');
+        assert('taskComments' in body && 'taskTrackedTime' in body);
+        expect(body.taskComments).toHaveLength(comments);
+        expect(body.taskTrackedTime).toHaveLength(entries);
+        for (const comment of expectedComments) {
+          expect(body.taskComments).toContainEqual(
+            expect.objectContaining(comment),
+          );
+        }
+        for (const entry of expectedEntries) {
+          expect(body.taskTrackedTime).toContainEqual(
+            expect.objectContaining(entry),
+          );
+        }
+      } finally {
+        db.exec('ROLLBACK');
+      }
+    },
+  );
 
   it('pages tasks with equal creation dates by descending ID', async () => {
     const server = request(app.getHttpServer());

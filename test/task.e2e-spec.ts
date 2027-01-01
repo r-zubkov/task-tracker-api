@@ -58,6 +58,9 @@ describe('Project task routes (e2e)', () => {
   const queryRunner = dataSource.createQueryRunner();
   const query = jest.spyOn(queryRunner, 'query');
   const findCurrentTask = jest.spyOn(queryRunner.manager, 'findOne');
+  const findRecords = jest
+    .spyOn(dataSource.manager, 'find')
+    .mockResolvedValue([]);
   const newUser = (role = UserRole.user) =>
     Object.assign(new User(), { id: randomUUID(), role });
   const admin = newUser(UserRole.admin);
@@ -228,7 +231,11 @@ describe('Project task routes (e2e)', () => {
     );
 
     const detail = await request(app.getHttpServer()).get(taskUrl).expect(200);
-    expect(detail.body).toMatchObject(expectedTask);
+    expect(detail.body).toMatchObject({
+      ...expectedTask,
+      taskComments: [],
+      taskTrackedTime: [],
+    });
     expect(repository.findOne).toHaveBeenCalledWith(
       expect.objectContaining({ where: taskScope }),
     );
@@ -347,6 +354,7 @@ describe('Project task routes (e2e)', () => {
       .expect(404);
 
     expect(repository.findOne).toHaveBeenCalledTimes(3);
+    expect(findRecords).not.toHaveBeenCalled();
     for (const [options] of repository.findOne.mock.calls) {
       expect(options.where).toEqual(taskScope);
     }

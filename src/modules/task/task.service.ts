@@ -26,6 +26,8 @@ import { TaskFlowService } from './task-flow.service';
 import { isScheduleValid } from './task-schedule.helper';
 import { ProjectParticipant } from '../participant/project-participant.entity';
 import { Project } from '../project/project.entity';
+import { TaskComment } from '../task-comment/task-comment.entity';
+import { TaskTime } from '../task-time/task-time.entity';
 import { User } from '../user/user.entity';
 import type { TaskQueryDto } from './dto/task-query.dto';
 import { createdId } from '../../shared/helpers/created-id.helper';
@@ -94,22 +96,21 @@ export class TaskService {
   }
 
   async get(projectId: string, uuid: string): Promise<Task> {
-    return this.getProjectTask(
+    const task = await this.getProjectTask(
       projectId,
       uuid,
-      [
-        'project',
-        'assignee',
-        'author',
-        'taskComments',
-        'taskComments.author',
-        'taskTrackedTime',
-        'taskTrackedTime.author',
-      ],
-      {
-        assignee: userSummarySelect,
-        author: userSummarySelect,
-        taskComments: {
+      ['project', 'assignee', 'author'],
+      { assignee: userSummarySelect, author: userSummarySelect },
+    );
+
+    // Joining both collections would repeat every comment for every time entry.
+    const { manager } = this.taskRepository;
+    const where = { task: { id: task.id, project: { id: projectId } } };
+    const [comments, entries] = await Promise.all([
+      manager.find(TaskComment, {
+        where,
+        relations: ['author'],
+        select: {
           id: true,
           text: true,
           changeReason: true,
@@ -117,7 +118,11 @@ export class TaskService {
           updatedAt: true,
           author: userSummarySelect,
         },
-        taskTrackedTime: {
+      }),
+      manager.find(TaskTime, {
+        where,
+        relations: ['author'],
+        select: {
           id: true,
           date: true,
           timeSpent: true,
@@ -126,8 +131,11 @@ export class TaskService {
           updatedAt: true,
           author: userSummarySelect,
         },
-      },
-    );
+      }),
+    ]);
+    task.taskComments = comments;
+    task.taskTrackedTime = entries;
+    return task;
   }
 
   async getAll(projectId: string, query: TaskQueryDto): Promise<Page<Task>> {
